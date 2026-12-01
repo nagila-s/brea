@@ -1,0 +1,107 @@
+import { existsSync, readFileSync } from "node:fs";
+import { REGRAS, relatorioRevisao, revisar } from "./revisor.js";
+
+const opcoes = { codigo: "unificado", matematica: false, maiuscula: true, maiusculaPalavra: true, numero: true, interponto: true };
+
+function falha(mensagem, dado) {
+  throw new Error(`${mensagem}: ${JSON.stringify(dado, null, 1)}`);
+}
+
+// As regras apontadas no texto; cada caso diz quais têm de aparecer e quais não podem.
+const regrasDe = (linhas, extras) => revisar(linhas, opcoes, extras).ocorrencias.map((item) => item.regra);
+function confere(nome, linhas, esperadas, proibidas = [], extras = {}) {
+  const achadas = regrasDe(["<T->", ...linhas], extras);
+  for (const regra of esperadas) if (!achadas.includes(regra)) falha(`${nome}: faltou ${regra}`, achadas);
+  for (const regra of proibidas) if (achadas.includes(regra)) falha(`${nome}: não devia apontar ${regra}`, achadas);
+}
+
+// Erros
+confere("comando com texto", ["<R+> Tipos de relâmpago", "Texto."], ["ERRO-01"]);
+confere("comando digitado errado", ["<R++>", "Texto.", "<r_>", "Mais."], ["ERRO-01"]);
+confere("comando bom", ["<R+>", " Legenda.", "<R->"], [], ["ERRO-01", "ERRO-18"]);
+confere("<F-> aberto", ["<F->", "desenho"], ["ERRO-02"]);
+confere("<F+> sozinho", ["<F+>", "texto"], ["ERRO-02"]);
+confere("<F-> largo", ["<F->", "x".repeat(40), "<F+>"], ["ERRO-03"], ["ERRO-02"]);
+confere("nota sem fecho", ["_`[Fotografia. Uma casa.", "", "Texto."], ["ERRO-04"]);
+confere("nota dentro de nota", ["_`[Fotografia. Uma _`[Casa._`]"], ["ERRO-04"]);
+confere("fecho sem nota", ["Texto._`]"], ["ERRO-04"]);
+confere("nota certa", ["_`[Fotografia. Uma casa._`]"], [], ["ERRO-04", "ERRO-05", "AVISO-02"]);
+confere("nota minúscula", ["_`[fotografia. Uma casa._`]"], ["ERRO-05"]);
+confere("nota com espaço", ["_`[ Fotografia. Uma casa._`]"], ["ERRO-05"]);
+confere("texto par", ["<t+68>", "Texto."], ["ERRO-07"]);
+confere("texto ímpar", ["<t+69>", "Texto."], [], ["ERRO-07"]);
+confere("parte trocada", ["          Segunda Parte", "Texto.", "h:::: Fim da Segunda Parte"], ["ERRO-08"], [], { nomeArquivo: "Livro - parte 3.txt" });
+confere("parte certa", ["          Terceira Parte", "Texto.", "h:::: Fim da Terceira Parte"], [], ["ERRO-08"], { nomeArquivo: "Livro - parte 3.txt" });
+confere("fórmula", ["O gás CO2 e a água H2O."], ["ERRO-14"]);
+confere("não é fórmula", ["A COP26 e o código EF06GE01."], [], ["ERRO-14"]);
+confere("ordinal com letra", ["Ficou em 1o lugar."], ["ERRO-15"]);
+confere("espaço antes da vírgula", ["Uma casa , e outra ."], ["ERRO-16"]);
+confere("reticências e seta", ["Uma lista ... e :o fim."], [], ["ERRO-16"]);
+confere("travessão colado", ["Abelardo I-- Dois meses."], ["ERRO-17"]);
+confere("travessão certo", ["-- Atividades", "Fim -- e mais."], [], ["ERRO-17"]);
+confere("meia-risca", ["Poríferos – 1. Digestão."], ["ERRO-17"]);
+confere("texto que some", ["Texto.", "<Sorrisos> <Florzinha> disse ela"], ["ERRO-18"]);
+confere("questão sem espaço", ["<R+>", " 4.Faça no caderno.", "<R->"], ["ERRO-19"]);
+confere("R$ separado", ["Custa R$ 45,00."], ["ERRO-20"]);
+confere("endereço", ["em: ~,https://www.site.com/a_b~, ok"], ["ERRO-21"]);
+confere("chave sem sinal simples", ["N={0, 1, 2, 3,...}"], ["ERRO-22"]);
+confere("chave certa e grau", ["N=`{0, 1, 2`} e 60} e {a"], [], ["ERRO-22"]);
+confere("endereço certo", ["em: ~,https:`/`/www.site.com`/a{-b~, ok"], [], ["ERRO-21"]);
+
+// Avisos
+confere("tipo de imagem", ["_`[Fogorafia. Uma casa._`]"], ["AVISO-01"]);
+confere("nota sem ponto", ["_`[Fotografia. Uma casa_`]"], ["AVISO-02"]);
+confere("recuo de 4", ["<t+1>", "    Parágrafo."], ["AVISO-03"]);
+confere("duas brancas", ["Um.", "", "", "Dois."], ["AVISO-04"]);
+confere("questão fora do recuo", ["<t+1>", " 1. Responda."], ["AVISO-07"]);
+confere("fração", ["Comeu 3/4 da pizza."], ["AVISO-09"]);
+confere("milhar", ["São 1.500 pessoas e a Lei 9.610."], ["AVISO-10"]);
+confere("lei", ["A Lei 9.610 de 1998."], [], ["AVISO-10"]);
+confere("grau com espaço", ["Ferve a 100 °C e 20 %."], ["AVISO-11"]);
+confere("caixa alta longa", ["OS PROBLEMAS ATUAIS DA FILOSOFIA."], ["AVISO-12"]);
+confere("referência em caixa alta", ["Fonte: INSTITUTO BRASILEIRO DE GEOGRAFIA E ESTATÍSTICA."], [], ["AVISO-12"]);
+confere("ordinal no grau", ["A 25ºC."], ["AVISO-14"]);
+confere("branca antes da alternativa", ["<R+>", " 1. Qual?", "", " a) Um.", " b) Dois.", "<R->"], ["AVISO-17"]);
+confere("nota colada", ["Foto de 2016._`[Fotografia. Casa._`]"], ["AVISO-19"]);
+confere("página do original", ["Observe a imagem desta página."], ["AVISO-20"]);
+confere("dois espaços", ["Uma casa  bonita."], ["AVISO-21"]);
+confere("marcador", ["* Primeiro item"], ["AVISO-22"]);
+confere("folha de rosto", ["          Produzido por Fundação", "          Dorina Nowill para Cegos", "          Primeira Parte"], ["AVISO-13"]);
+
+// Página: hífen na última linha e uma letra só (vindo de quebras gravadas no texto)
+{
+  const linhas = ["<T->", "<F->", ...Array.from({ length: 27 }, (_, i) => `linha ${i}`), "palavra quebra-", "<F+>", "da."];
+  const ocorrencias = revisar(linhas, opcoes).ocorrencias;
+  if (!ocorrencias.some((item) => item.regra === "ERRO-09")) falha("hífen na última linha", ocorrencias.map((item) => item.regra));
+}
+
+// Sumário: página errada e trecho deslocado
+{
+  const linhas = ["<T->", "<t*1>", "<F->", "Primeiro capítulo :::::::: 3", "Segundo capítulo ::::::::: 9", "<F+>", "<P>", "<t+1>"];
+  for (let pagina = 0; pagina < 6; pagina += 1) {
+    if (pagina === 1) linhas.push("Primeiro capítulo", "Texto.");
+    if (pagina === 4) linhas.push("Segundo capítulo", "Texto.");
+    linhas.push("Texto da página.", "<P>");
+  }
+  const sumario = revisar(linhas, opcoes).ocorrencias.filter((item) => item.regra === "ERRO-06");
+  if (!sumario.length) falha("sumário com página errada", sumario);
+}
+
+// Catálogo e relatório
+for (const id of Object.keys(REGRAS)) if (!REGRAS[id].titulo || !REGRAS[id].gravidade) falha("regra sem título", id);
+const resultado = revisar(["<T->", "Uma casa , e outra."], opcoes, { nomeArquivo: "teste.txt" });
+const relatorio = relatorioRevisao(resultado, "teste.txt");
+if (!relatorio.includes("Linha 2") || !relatorio.includes("Espaço antes da pontuação")) falha("relatório", relatorio);
+
+// O livro de exemplo: roda sem erro e aponta alguma coisa
+const livro = new URL("../PNLD14 Aprender Sem Barreiras LING S1 - Parte 1.txt", import.meta.url);
+if (existsSync(livro)) {
+  const cp1252 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ";
+  const linhas = [...readFileSync(livro)]
+    .map((byte) => (byte >= 0x80 && byte <= 0x9f ? cp1252[byte - 0x80] : String.fromCharCode(byte)))
+    .join("").replace(/\r/g, "").split("\n");
+  const r = revisar(linhas, opcoes, { nomeArquivo: "PNLD14 - Parte 1.txt" });
+  console.log(`livro: ${r.resumo.erros} erro(s), ${r.resumo.avisos} aviso(s)`);
+}
+
+console.log("ok");

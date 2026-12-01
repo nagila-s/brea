@@ -1,11 +1,12 @@
 import { tabelas } from "./tabelas.js";
-import { classificar, preparar, resumo } from "./comandos.js?edicao=27";
-import { formatar } from "./pagina.js?edicao=34";
-import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=3";
-import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=35";
-import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=7";
-import { conferirDocx, gerarDocx } from "./docx.js?edicao=4";
-import { criarJanela } from "./pareada.js?edicao=41";
+import { classificar, formatoDoArquivo, preparar, reescreverFormato, resumo } from "./comandos.js?edicao=29";
+import { formatar } from "./pagina.js?edicao=39";
+import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=8";
+import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=37";
+import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=19";
+import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=10";
+import { conferirDocx, gerarDocx } from "./docx.js?edicao=16";
+import { criarJanela } from "./pareada.js?edicao=42";
 import {
   aoDigitarMenor,
   aoEnter,
@@ -22,7 +23,7 @@ import {
   moverLinha,
   posicaoNaFaixa,
   vizinhaEditavel,
-} from "./cursor_pareado.js?edicao=38";
+} from "./cursor_pareado.js?edicao=40";
 import { nomesPontos, traduzir, unicodeDaCela } from "./motor.js?edicao=28";
 import {
   apararFim,
@@ -53,7 +54,15 @@ function semAcento(texto) {
   return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+// O formato declarado nos comentários do começo do arquivo (<*** 28 linhas x 34 caracteres>,
+// <*** com interponto>...) vale sobre a configuração: cada livro traz o seu.
+function formatoDoTexto() {
+  return formatoDoArquivo($("texto").value.slice(0, 4000).split("\n"));
+}
+
 function opcoes() {
+  const arquivo = formatoDoTexto();
+  const interponto = arquivo.interponto ?? $("interponto").checked;
   return {
     codigo: $("codigo").value,
     matematica: $("matematica").checked,
@@ -64,11 +73,11 @@ function opcoes() {
     comTitulo: $("com-titulo").checked,
     tiraBrancas: $("tira-brancas").checked,
     numeracao: Number($("numeracao").value) || 0,
-    colunasPadrao: Number($("colunas-padrao").value) || 34,
-    linhasPadrao: Number($("linhas-padrao").value) || 28,
+    colunasPadrao: arquivo.colunas || Number($("colunas-padrao").value) || 34,
+    linhasPadrao: arquivo.linhas || Number($("linhas-padrao").value) || 28,
     autoFormata: $("auto-formata").checked,
-    silabas: $("silabas-padrao").checked,
-    interponto: $("interponto").checked ? true : null,
+    silabas: arquivo.silabas ?? $("silabas-padrao").checked,
+    interponto: interponto ? true : null,
   };
 }
 
@@ -258,7 +267,10 @@ function tamanhoDoBraille() {
   const porLargura = (largura / 2 - 18) / (colunas * cela);
   // Os pontos ocupam até 86% da altura da faixa: sobra espaço para a seleção.
   const porAltura = (janelaPareada().alturaFaixa() * 0.86) / pontos;
-  const valor = `${Math.max(10, Math.floor(Math.min(porLargura, porAltura) * 2) / 2)}px`;
+  // E nunca maior que a fonte da tela (a da tinta): numa tela larga o braille crescia até o
+  // dobro da tinta e o lado da tinta ficava pequeno. Para aumentar os dois, Configurar > Fonte.
+  const teto = estado.fonte || 22;
+  const valor = `${Math.max(10, Math.floor(Math.min(porLargura, porAltura, teto) * 2) / 2)}px`;
   if (raiz.style.getPropertyValue("--fonte-braille") === valor) return false;
   raiz.style.setProperty("--fonte-braille", valor);
   // A largura da cela muda: o cursor, a seleção e o clique no braille medem de novo.
@@ -1348,7 +1360,7 @@ function acao(nome) {
   else if (separadores[nome]) inserirNaLinha(separadores[nome]);
   else if (nome === "quadrinho") $("quadro").showModal();
   else if (nome === "quadrinho-ajuda") aplicarQuadrinho("ajuda");
-  else if (nome === "configurar") $("config").showModal();
+  else if (nome === "configurar") abrirConfiguracao();
   else if (nome === "fonte") {
     const tamanho = window.prompt("Tamanho da fonte na tela", String(estado.fonte));
     if (tamanho && Number(tamanho)) {
@@ -1386,6 +1398,8 @@ function acao(nome) {
   } else if (nome === "carregar-config") $("arquivo-config").click();
   else if (nome === "impressora") {
     avisar("Impressora Braille", "Este editor ainda não gera o arquivo para a impressora braille.");
+  } else if (nome === "revisar-livro") {
+    abrirRevisao();
   } else if (nome === "ortografia-config" || nome === "carregar-dic" || nome === "liberar-dic" || nome === "procurar-erro" || nome === "alternativas" || nome === "acrescentar" || nome === "inibir") {
     ortografia(nome);
   } else if (nome === "texto-tabela") {
@@ -1949,13 +1963,180 @@ document.addEventListener("keydown", (evento) => {
   }
 });
 
-$("config-fechar").addEventListener("click", () => {
-  $("config").close();
+// ── Configurar e o formato do arquivo ──────────────────────────────────────────────────────
+// Ao abrir, os campos de formato mostram o que o arquivo declara. Ao fechar, o que a pessoa
+// mudou num campo declarado é reescrito no comentário do arquivo (com Ctrl+Z), e o campo volta
+// ao padrão do programa, que vale para os arquivos sem declaração. Mudar o tamanho de um arquivo
+// que não declara nada grava a declaração na primeira linha.
+const formatoAberto = { padroes: null, arquivo: null };
+
+function camposDoFormato() {
+  return {
+    colunas: Number($("colunas-padrao").value) || 34,
+    linhas: Number($("linhas-padrao").value) || 28,
+    interponto: $("interponto").checked,
+    silabas: $("silabas-padrao").checked,
+  };
+}
+
+function abrirConfiguracao() {
+  const arquivo = formatoDoTexto();
+  formatoAberto.padroes = camposDoFormato();
+  formatoAberto.arquivo = arquivo;
+  if (arquivo.colunas) {
+    $("colunas-padrao").value = arquivo.colunas;
+    $("linhas-padrao").value = arquivo.linhas;
+  }
+  if (arquivo.interponto != null) $("interponto").checked = arquivo.interponto;
+  if (arquivo.silabas != null) $("silabas-padrao").checked = arquivo.silabas;
+  const declarados = [
+    arquivo.colunas ? `${arquivo.linhas} linhas × ${arquivo.colunas} caracteres` : null,
+    arquivo.interponto != null ? (arquivo.interponto ? "com interponto" : "sem interponto") : null,
+    arquivo.silabas != null ? (arquivo.silabas ? "com separação de sílabas" : "sem separação de sílabas") : null,
+  ].filter(Boolean);
+  $("formato-arquivo").hidden = !declarados.length;
+  $("formato-arquivo").textContent = declarados.length
+    ? `Este arquivo declara: ${declarados.join(", ")}. O que você mudar aqui é gravado no começo do arquivo.`
+    : "";
+  $("config").showModal();
+}
+
+function fecharConfiguracao() {
+  const { padroes, arquivo } = formatoAberto;
+  if (!padroes || !arquivo) return;
+  formatoAberto.padroes = null;
+  const escolha = camposDoFormato();
+  const trocas = [];
+  const linhas = $("texto").value.split("\n");
+  const trocar = (campo, valor) => {
+    const numero = arquivo.onde[campo];
+    const nova = reescreverFormato(linhas[numero], campo, valor);
+    if (nova !== linhas[numero]) trocas.push({ numero, nova });
+  };
+  if (arquivo.colunas && (escolha.colunas !== arquivo.colunas || escolha.linhas !== arquivo.linhas)) trocar("tamanho", escolha);
+  if (arquivo.interponto != null && escolha.interponto !== arquivo.interponto) trocar("interponto", escolha.interponto);
+  if (arquivo.silabas != null && escolha.silabas !== arquivo.silabas) trocar("silabas", escolha.silabas);
+  // Os campos declarados voltam ao padrão do programa: no arquivo, quem manda é a declaração.
+  if (arquivo.colunas) {
+    $("colunas-padrao").value = padroes.colunas;
+    $("linhas-padrao").value = padroes.linhas;
+  }
+  if (arquivo.interponto != null) $("interponto").checked = padroes.interponto;
+  if (arquivo.silabas != null) $("silabas-padrao").checked = padroes.silabas;
+  // De baixo para cima, para as posições de cima continuarem valendo.
+  for (const { numero, nova } of trocas.sort((a, b) => b.numero - a.numero)) {
+    let inicio = 0;
+    for (let i = 0; i < numero; i += 1) inicio += linhas[i].length + 1;
+    substituir(inicio, inicio + linhas[numero].length, nova);
+  }
+  const mudouTamanho = escolha.colunas !== padroes.colunas || escolha.linhas !== padroes.linhas;
+  if (!arquivo.colunas && mudouTamanho && $("texto").value.trim()) {
+    substituir(0, 0, `<*** ${escolha.linhas} linhas x ${escolha.colunas} caracteres>\n`);
+  }
+}
+
+$("config").addEventListener("close", () => {
+  fecharConfiguracao();
   desenhar();
   persistir();
 });
+$("config-fechar").addEventListener("click", () => $("config").close());
 $("aviso-fechar").addEventListener("click", () => $("aviso").close());
 $("tinta-fechar").addEventListener("click", () => $("tinta-dialogo").close());
+
+// ── Revisão do livro (revisor.js) ──────────────────────────────────────────────────────────
+// Janela não modal: a lista fica aberta ao lado do texto, e clicar num item leva o cursor até
+// o trecho. Depois de corrigir, "Revisar de novo" refaz a lista.
+const revisao = { resultado: null };
+
+function abrirRevisao() {
+  const linhas = linhasDoTexto();
+  revisao.resultado = revisar(linhas, opcoes(), { nomeArquivo: estado.nome });
+  const regras = Object.keys(revisao.resultado.resumo.porRegra).sort();
+  const seletor = $("revisao-regra");
+  const escolhida = seletor.value;
+  seletor.replaceChildren(new Option("Todas as regras", ""));
+  for (const id of regras) {
+    seletor.append(new Option(`${REGRAS[id].titulo} (${revisao.resultado.resumo.porRegra[id]})`, id));
+  }
+  if (regras.includes(escolhida)) seletor.value = escolhida;
+  mostrarRevisao();
+  if (!$("revisao").open) $("revisao").show();
+}
+
+function mostrarRevisao() {
+  const { ocorrencias, resumo } = revisao.resultado;
+  const filtro = document.querySelector('input[name="revisao-filtro"]:checked')?.value || "todos";
+  const regra = $("revisao-regra").value;
+  const visiveis = ocorrencias
+    .map((item, indice) => ({ item, indice }))
+    .filter(({ item }) => (filtro === "todos" || item.gravidade === filtro) && (!regra || item.regra === regra));
+  $("revisao-resumo").textContent = ocorrencias.length
+    ? `${resumo.erros} erro(s) e ${resumo.avisos} aviso(s). Nem todo aviso é erro: confira o trecho antes de mudar.`
+    : "Nada a apontar.";
+  const lista = $("revisao-lista");
+  lista.replaceChildren();
+  const limite = 500;
+  for (const { item, indice } of visiveis.slice(0, limite)) {
+    const li = document.createElement("li");
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = `item-revisao ${item.gravidade}`;
+    botao.dataset.indice = String(indice);
+    botao.title = REGRAS[item.regra].explicacao;
+    const onde = document.createElement("span");
+    onde.className = "revisao-onde";
+    onde.textContent = `${item.gravidade === "erro" ? "Erro" : "Aviso"} · ${item.pagina ? `pág. ${item.pagina} · ` : ""}linha ${item.linha + 1}`;
+    const titulo = document.createElement("strong");
+    titulo.textContent = item.titulo;
+    botao.append(onde, titulo);
+    const detalhe = [item.detalhe, item.sugestao].filter(Boolean).join(" ");
+    if (detalhe) {
+      const texto = document.createElement("span");
+      texto.className = "revisao-detalhe";
+      texto.textContent = detalhe;
+      botao.append(texto);
+    }
+    if (item.trecho) {
+      const trecho = document.createElement("code");
+      trecho.textContent = item.trecho;
+      botao.append(trecho);
+    }
+    li.append(botao);
+    lista.append(li);
+  }
+  if (visiveis.length > limite) {
+    const li = document.createElement("li");
+    li.className = "revisao-mais";
+    li.textContent = `Mais ${visiveis.length - limite} ocorrência(s). Use o filtro por regra para ver as outras.`;
+    lista.append(li);
+  }
+}
+
+$("revisao-lista").addEventListener("click", (evento) => {
+  const botao = evento.target.closest(".item-revisao");
+  if (!botao) return;
+  const item = revisao.resultado?.ocorrencias[Number(botao.dataset.indice)];
+  if (!item) return;
+  for (const outro of document.querySelectorAll(".item-revisao.atual")) outro.classList.remove("atual");
+  botao.classList.add("atual");
+  irPara(item.linha, item.de);
+  if (item.ate > item.de) {
+    const area = $("texto");
+    area.setSelectionRange(area.selectionStart, area.selectionStart + (item.ate - item.de));
+    atualizarStatus();
+    aposMovimentoPareado();
+  }
+});
+for (const radio of document.querySelectorAll('input[name="revisao-filtro"]')) radio.addEventListener("change", mostrarRevisao);
+$("revisao-regra").addEventListener("change", mostrarRevisao);
+$("revisao-atualizar").addEventListener("click", abrirRevisao);
+$("revisao-salvar").addEventListener("click", () => {
+  if (!revisao.resultado) return;
+  const base = estado.nome.replace(/\.txt$/i, "");
+  baixar(`${base} - revisão.txt`, relatorioRevisao(revisao.resultado, estado.nome), "text/plain;charset=utf-8");
+});
+$("revisao-fechar").addEventListener("click", () => $("revisao").close());
 $("tinta-salvar-relatorio").addEventListener("click", () => {
   baixar(`${$("tinta-dialogo").dataset.base} - relatório da tinta.txt`, $("tinta-relatorio").textContent, "text/plain;charset=utf-8");
 });

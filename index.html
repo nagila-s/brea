@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Braúna</title>
   <link rel="icon" type="image/svg+xml" href="marca.svg">
-  <link rel="stylesheet" href="estilo.css?edicao=57">
+  <link rel="stylesheet" href="estilo.css?edicao=60">
 </head>
 <body>
   <header class="janela">
@@ -105,6 +105,8 @@
       <div class="menu-item">
         <button type="button" aria-expanded="false">Revisão</button>
         <div class="submenu" hidden>
+          <button type="button" data-acao="revisar-livro">Revisar o livro</button>
+          <hr>
           <button type="button" data-acao="ortografia-config">Verificador ortográfico</button>
           <hr>
           <button type="button" data-acao="carregar-dic">Carregar dicionário</button>
@@ -213,6 +215,7 @@
     </fieldset>
     <fieldset>
       <legend>Área de impressão</legend>
+      <p id="formato-arquivo" class="nota-formato" hidden></p>
       <label>Colunas <input id="colunas-padrao" type="number" min="4" max="80" value="34"></label>
       <label>Linhas <input id="linhas-padrao" type="number" min="1" max="80" value="28"></label>
       <label>Coluna máxima <input id="max-col" type="number" min="10" max="200" value="70"></label>
@@ -303,6 +306,23 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?edicao=75"></script>
+  <dialog id="revisao" aria-labelledby="revisao-titulo">
+    <h2 id="revisao-titulo">Revisão do livro</h2>
+    <p id="revisao-resumo"></p>
+    <div class="revisao-filtros">
+      <label class="cheque"><input type="radio" name="revisao-filtro" value="todos" checked> Todos</label>
+      <label class="cheque"><input type="radio" name="revisao-filtro" value="erro"> Erros</label>
+      <label class="cheque"><input type="radio" name="revisao-filtro" value="aviso"> Avisos</label>
+      <select id="revisao-regra" aria-label="Regra"><option value="">Todas as regras</option></select>
+    </div>
+    <ol id="revisao-lista"></ol>
+    <div class="acoes-dialogo">
+      <button type="button" id="revisao-atualizar">Revisar de novo</button>
+      <button type="button" id="revisao-salvar">Salvar relatório</button>
+      <button type="button" id="revisao-fechar">Fechar</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js?edicao=88"></script>
 </body>
 </html>

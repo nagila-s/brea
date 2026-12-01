@@ -18,7 +18,7 @@
 //
 // Toda linha do texto aparece em pelo menos uma faixa, para o editor sempre saber onde ela está.
 
-import { aplicar, classificar } from "./comandos.js?edicao=27";
+import { aplicar, classificar } from "./comandos.js?edicao=29";
 import { caractereMeta } from "./motor.js?edicao=28";
 
 // Marcações que valem para um bloco e viram fundo colorido no editor.

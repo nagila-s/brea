@@ -1,5 +1,5 @@
-import { classificar } from "./comandos.js?edicao=27";
-import { marcasPorLinha } from "./faixas.js?edicao=35";
+import { classificar } from "./comandos.js?edicao=29";
+import { marcasPorLinha } from "./faixas.js?edicao=37";
 
 // Cursor do editor pareado (etapa 3). O texto puro continua sendo o modelo: o cursor é uma
 // posição nele. Estas funções puras convertem essa posição na faixa e na coluna da tinta onde

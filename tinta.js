@@ -12,9 +12,10 @@
 // o símbolo de tinta pela tabela CODIGOS. O que não dá para decidir com segurança vai para o
 // relatório, com página e linha.
 
-import { formatar } from "./pagina.js?edicao=34";
-import { montarFaixas, marcasPorLinha } from "./faixas.js?edicao=35";
+import { formatar } from "./pagina.js?edicao=39";
+import { montarFaixas, marcasPorLinha } from "./faixas.js?edicao=37";
 import { LARGURAS } from "./verdana.js?edicao=1";
+import { unicodeDaCela } from "./motor.js?edicao=28";
 
 // Formato da página em tinta: o modelo usado na produção (papel 25,5 × 31,5 cm, margens de
 // 5,5 cm dos lados e 2 cm em cima e embaixo, Verdana 20).
@@ -34,7 +35,8 @@ export const FORMATO_TINTA = {
   condensacaoMaxima: 2,
 };
 
-export const ESTILO = { grifo: 1, sobrescrito: 2, subscrito: 4 };
+// italico: o grifo duplo ($*…$* e *$*…$**) sai só em itálico na tinta (decisão da equipe).
+export const ESTILO = { grifo: 1, sobrescrito: 2, subscrito: 4, italico: 8 };
 
 const PT_POR_CM = 72 / 2.54;
 
@@ -46,31 +48,119 @@ const PT_POR_CM = 72 / 2.54;
 const TREMA = { a: "ä", e: "ë", i: "ï", o: "ö", u: "ü", A: "Ä", E: "Ë", I: "Ï", O: "Ö", U: "Ü" };
 const GRAVE = { a: "à", e: "è", i: "ì", o: "ò", u: "ù", A: "À", E: "È", I: "Ì", O: "Ò", U: "Ù" };
 const DIGITO_DA_LETRA = { a: "1", b: "2", c: "3", d: "4", e: "5", f: "6", g: "7", h: "8", i: "9", j: "0" };
+const SOBRESCRITO = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", n: "ⁿ" };
+
+// Miolo dos parênteses auxiliares ?…*: sem espaço nas pontas nem espaço duplo, sem outro "?"
+// ou "*", e com pelo menos uma letra ou algarismo.
+const AUXILIAR = "(?=[^?*]*[\\p{L}\\d])[^\\s?*](?:[^\\s?*]| (?=[^\\s?*]))*";
+const AUXILIAR_FECHO = new RegExp(`\\?${AUXILIAR}\\*`, "gu");
+
+// Linha de minuto/segundo: depois de algarismo, de grau ou de letra maiúscula (o ponto A′), e
+// antes de algo que não é letra ou de outro ponto (AüBü).
+const ANTES_DA_LINHA = "(?<=[\\d}\\p{Lu}]|\\{\\p{L})";
+const DEPOIS_DA_LINHA = "(?:(?!\\p{L})|(?=\\{?\\p{Lu}ü))";
+
+// O que o "wr" desenha no livro, quando o próprio texto explica ("wr = bolinha maior").
+const SENTIDO_DO_WR = new WeakMap();
+function sentidoDoWr(linhas) {
+  if (!SENTIDO_DO_WR.has(linhas)) {
+    const explicacao = linhas.find((linha) => /(?<![\p{L}:])wr\s*(?:=|--|:)\s*\S/u.test(linha)) || "";
+    SENTIDO_DO_WR.set(linhas, /bolinha|bola|c[ií]rculo|ponto/i.test(explicacao) ? "bolinha" : "cruz");
+  }
+  return SENTIDO_DO_WR.get(linhas);
+}
 
 export const CODIGOS = [
   { nome: "copyright", padrao: /`\(C`\)|êCã/y, tinta: "©" },
   { nome: "marca registrada", padrao: /`\(R`\)|êRã/y, tinta: "®" },
   { nome: "abre nota de transcrição", padrao: /_`\[/y, tinta: "[" },
   { nome: "fecha nota de transcrição", padrao: /_`\]/y, tinta: "]" },
+  // Número misto 2`3/4: na tinta, a parte inteira e a fração ficam separadas por espaço.
+  { nome: "número misto", padrao: /(?<=\d)`(?=\d+\/\d)/y, tinta: " " },
+  // `* entre números é a multiplicação, como o " (2`*3`*5, `(7`*2)).
+  { nome: "multiplicação por asterisco", padrao: /(?<=[\d)]\s?)`\*(?=\s?[\d(`#])/y, tinta: "x" },
   { nome: "sinal simples", padrao: /`(?=\S)/y, tinta: "" },
   { nome: "seta de duplo sentido", padrao: /õ:o/y, tinta: "↔" },
   { nome: "seta para a esquerda", padrao: /õ:(?![a-zà-ÿ])/y, tinta: "←" },
   { nome: "seta para a direita", padrao: /(?<![\p{L}\d]):[o>](?![\p{L}\d])/uy, tinta: "→" },
-  // A produção usa o círculo cheio (●) para o círculo e para os marcadores de lista.
-  { nome: "círculo", padrao: /õo|<>/y, tinta: "●" },
-  { nome: "marcador", padrao: /•/y, tinta: "●" },
+  // Círculo e marcador de lista: "•", que a Verdana tem. O "●" vinha da fonte de símbolos e
+  // saía grande demais na tinta (decisão da equipe; também é o que 62% das tintas revisadas usam).
+  { nome: "círculo", padrao: /õo|<>/y, tinta: "•" },
   // Aspas simples digitadas em braille: ý seguido de aspas. Abre no começo da palavra.
   { nome: "abre aspas simples", padrao: /(?<=^|[\s(\[—“"‘])ý["“”]/y, tinta: "‘" },
   { nome: "fecha aspas simples", padrao: /ý["“”]/y, tinta: "’" },
   // "_y9:", "_y12:"... não é o quadrado: fica como está, como sempre ficou na tinta.
   { nome: "quadrado com número", padrao: /_y(?=\d)/y, tinta: "_y" },
   { nome: "quadrado", padrao: /_y/y, tinta: "□" },
+  // "wr" usado pela forma: as duas celas (⠺⠗) são um bloco cheio, que cada livro usa com um
+  // sentido. Na conta é uma cruz, incógnita ("o valor de wr e _y", "1wr5wr=") → ✚. Ao lado
+  // da bolinha (õo), ou quando o livro explica "wr = bolinha maior" (sílaba tônica no inglês),
+  // é a bolinha grande → ●. Vai sempre para a conferência. Junto de ":" é moldura ou enfeite
+  // (r::::wr::, :wr:wr:), junto de letra é palavra ou desenho.
+  {
+    nome: "cruz",
+    padrao: /(?<![\p{L}:])wr(?![\p{L}:])/uy,
+    tinta: (m, { linhas, numero }) => {
+      if (sentidoDoWr(linhas) === "bolinha" || /õo|<>/.test(linhas[numero])) return "●";
+      // Cruz só na conta (algarismo ou "=" na linha ou na vizinha). Fora dela, como o som curto
+      // ao lado do traço do som longo ("_y wr :: wr", Ápis Mais Arte), é a bolinha.
+      const conta = [numero - 1, numero, numero + 1].some((outra) => /[\d=]/.test(linhas[outra] || ""));
+      return conta ? "✚" : "●";
+    },
+    // No <F-> o desenho já sai em celas, e o ⠺⠗ aparece como é.
+    foraDoDesenho: true,
+    conferir: "desenho em braille (wr) trocado pela figura",
+  },
   { nome: "eñe", padrao: /~([nN])/y, tinta: (m) => (m[1] === "n" ? "ñ" : "Ñ") },
-  { nome: "delimitador informático", padrao: /~,/y, tinta: "" },
+  // "~," entre dois símbolos químicos (H~,S) é a ligação simples. Fora disso é o delimitador
+  // de endereço: os livros revisados põem o endereço entre < e > na tinta.
+  { nome: "ligação simples", padrao: /(?<=[A-Z][a-z]?)~,(?=[A-Z{])/y, tinta: "—" },
+  { nome: "abre delimitador informático", padrao: /(?<=^|[\s(\[“"])~,/y, tinta: "<" },
+  { nome: "fecha delimitador informático", padrao: /~,/y, tinta: ">" },
   { nome: "translineação", padrao: /~(?=\s*$)/y, tinta: "" },
   { nome: "trema", padrao: /¬([aeiouAEIOU])/y, tinta: (m) => TREMA[m[1]] },
+  // Negação de relação e ângulo (CMU-016, CMU-030).
+  { nome: "diferente", padrao: /¬=/y, tinta: "≠" },
+  { nome: "não menor que", padrao: /¬</y, tinta: "≮" },
+  { nome: "não maior que", padrao: /¬>/y, tinta: "≯" },
+  { nome: "ângulo", padrao: /¬:/y, tinta: "∠" },
+  // Parênteses auxiliares ?…* da matemática: os livros explicam na página "Dicas" que, na
+  // tinta, eles saem como < e > (?b"a*ÿ2 → <b×a>/2). O miolo tem de ter letra ou algarismo,
+  // para não pegar desenho do <F-> (?--------*).
+  { nome: "abre parênteses auxiliares", padrao: new RegExp(`\\?(?=${AUXILIAR}\\*)`, "uy"), tinta: "<" },
+  { nome: "fecha parênteses auxiliares", padrao: new RegExp(`(?<=\\?${AUXILIAR})\\*`, "uy"), tinta: ">" },
   // "Ni?ede", "(**) ?e é igual ao e com acento grave": "?" colado na vogal é o acento grave.
   { nome: "acento grave", padrao: /\?([aeiouAEIOU])/y, tinta: (m) => GRAVE[m[1]] },
+  // Radical: à@ (raiz quadrada), à3@ ou à#c@ (com índice). O índice sai sobrescrito. Alguns
+  // livros digitam û no lugar de @ (àû5, à5û4): é a mesma cela (156).
+  {
+    nome: "radical",
+    padrao: /à(?:#([a-j]+)|(\d+|n))?[@û]/y,
+    tinta: (m) => {
+      const indice = m[1] ? [...m[1]].map((letra) => DIGITO_DA_LETRA[letra]).join("") : m[2] || "";
+      return [...indice].map((caractere) => SOBRESCRITO[caractere] || caractere).join("") + "√";
+    },
+  },
+  // Minuto e segundo (40} 21ü 16üü) e o ponto transformado (Aü, AüBüCü): ′ e ″, como na
+  // lista de símbolos. "Müller" não muda: depois do ü vem letra minúscula.
+  { nome: "segundo", padrao: new RegExp(`${ANTES_DA_LINHA}üü${DEPOIS_DA_LINHA}`, "uy"), tinta: "″" },
+  { nome: "minuto", padrao: new RegExp(`${ANTES_DA_LINHA}ü${DEPOIS_DA_LINHA}`, "uy"), tinta: "′" },
+  // Barra de endereço digitada só com ÿ (https:ÿÿbit.lyÿ): o certo é `/; na tinta, "/".
+  { nome: "barra em endereço", padrao: /(?<=(?:https?:|www\.)\S*)ÿ/y, tinta: "/" },
+  // Traço de fração e sinal de divisão (a mesma cela ⠲): 1ÿ4 → 1/4, 12ÿ4=3 → 12/4=3,
+  // 165ÿx, ?b"a*ÿ2 → <b×a>/2. Na tinta "/" serve aos dois. Precisa de número (ou o fecho de
+  // parêntese) antes e de número, parêntese ou incógnita depois: na moldura (!::ÿ) o ÿ é canto.
+  { nome: "fração ou divisão", padrao: /(?<=[\d)*])ÿ(?=[\d#(?`]|[a-z](?![a-zà-ú]))/y, tinta: "/" },
+  // Aproximadamente igual (CMU-015).
+  { nome: "aproximadamente igual", padrao: /\^=/y, tinta: "≅" },
+  // Grau digitado em braille, colado ao número (40} 21ü, 25}{c).
+  { nome: "grau", padrao: /(?<=\d)\}/y, tinta: "°" },
+  // Sublinhado autônomo dos endereços (pessoa{-com{-deficiencia) e versus.
+  // `{-`1/4`} é chave simples seguida de menos, não sublinhado.
+  { nome: "sublinhado", padrao: /(?<!`)\{-/y, tinta: "_" },
+  { nome: "versus", padrao: /\{"/y, tinta: "x" },
+  // Restituidor depois de número digitado em letras, nos endereços: #ifeig.$html → 96597.html.
+  { nome: "restituidor", padrao: /(?<=#[a-j]+[.,]?)\$(?=\p{Ll})/uy, tinta: "" },
   {
     nome: "número em letras",
     padrao: /#([a-j]+)/y,
@@ -79,10 +169,23 @@ export const CODIGOS = [
   },
   { nome: "maiúsculas na palavra", padrao: /\{\{(\p{L}+)/uy, tinta: (m) => m[1].toUpperCase() },
   { nome: "maiúscula", padrao: /\{(\p{L})/uy, tinta: (m) => m[1].toUpperCase() },
-  { nome: "linha para completar", padrao: /\.{5,}/y, tinta: (m) => "_".repeat(m[0].length) },
+  // A lacuna sai sempre com cinco traços; um sexto ponto é o ponto final da frase (...... → _____.).
+  { nome: "linha para completar", padrao: /\.{5}/y, tinta: "_____" },
   { nome: "igual a completar", padrao: /=\.\.\.(?!\.)/y, tinta: "=___" },
   { nome: "travessão", padrao: /(?<!-)--(?!-)/y, tinta: "—" },
+  // 2"2x: o número da direita é um termo algébrico (2x), então vale o × da álgebra (abaixo).
+  // (â e í são expoente e índice: 5"10â6 continua sendo conta de números.)
+  { nome: "vezes antes de termo", padrao: /(?<=\d)"(?=[\d,]+(?![ÿýâí])\p{L})/uy, tinta: "×" },
   { nome: "vezes", padrao: /(?<=\d)"(?=\d)/y, tinta: "x" },
+  // Na álgebra (b"a, 5"x, a"`(b-c`)) o vezes sai "×": com "x", 5"x viraria "5xx", que se
+  // confunde com a variável. Os livros revisados de Matemática também usam ×. Palavra entre
+  // aspas não casa, porque antes ou depois das aspas vem espaço ou uma palavra inteira.
+  // (ÿ e ý são códigos braille, não letras da conta.)
+  {
+    nome: "vezes na álgebra",
+    padrao: /(?<=(?:^|[^\p{L}])(?![ÿý])\p{L}|[\d)])"(?=(?![ÿý])\p{L}(?!(?![ÿý])\p{L})|\d|`?\()/uy,
+    tinta: "×",
+  },
   // A produção escreve as dimensões com a letra x (200x7 m), também quando o texto tem ×.
   { nome: "sinal de vezes", padrao: /×/y, tinta: "x" },
   { nome: "expoente", padrao: /â(\d+)/y, tinta: (m) => m[1], estilo: ESTILO.sobrescrito },
@@ -105,7 +208,7 @@ export const LISTA_DE_SIMBOLOS = [
   ["é...", "reticências", "..."],
   ["é-", "hífen", "-"],
   ["é--", "travessão", "—"],
-  ["õo", "círculo", "●"],
+  ["õo", "círculo", "•"],
   ["_y", "quadrado", "■"],
   ["ê ã ou ê' ýã", "abre e fecha", "( )"],
   ["á ú ou á' ýú", "abre e fecha", "[ ]"],
@@ -207,10 +310,35 @@ function marcarListaDeSimbolos(linhas) {
 // Caracteres que, se sobrarem na tinta, são quase sempre código braille sem equivalente.
 const SUSPEITOS = /[`~¬{}ýÿû^]/g;
 
+// Tira o lookbehind do começo do padrão, contando os parênteses de dentro dele.
+function semLookbehind(fonte) {
+  if (!/^\(\?<[!=]/.test(fonte)) return fonte;
+  let profundidade = 0;
+  let classe = false;
+  for (let i = 0; i < fonte.length; i += 1) {
+    const caractere = fonte[i];
+    if (caractere === "\\") {
+      i += 1;
+      continue;
+    }
+    if (classe) {
+      if (caractere === "]") classe = false;
+      continue;
+    }
+    if (caractere === "[") classe = true;
+    else if (caractere === "(") profundidade += 1;
+    else if (caractere === ")") {
+      profundidade -= 1;
+      if (profundidade === 0) return fonte.slice(i + 1);
+    }
+  }
+  return fonte;
+}
+
 const REGRAS_POR_INICIO = new Map();
 for (const regra of CODIGOS) {
   // O primeiro caractere possível de cada regra (o vezes começa nas aspas, por causa do lookbehind).
-  const fonte = regra.padrao.source.replace(/^\(\?<[!=][^)]*\)/, "");
+  const fonte = semLookbehind(regra.padrao.source);
   const inicio = fonte.startsWith("\\") ? fonte[1] : fonte[0];
   const iniciais = inicio === "[" ? fonte.slice(1, fonte.indexOf("]")).split("") : [inicio];
   for (const caractere of iniciais) {
@@ -224,6 +352,8 @@ for (const [caractere, nome] of [["ê", "copyright"], ["ê", "marca registrada"]
   const regra = CODIGOS.find((item) => item.nome === nome);
   if (!REGRAS_POR_INICIO.get(caractere).includes(regra)) REGRAS_POR_INICIO.get(caractere).push(regra);
 }
+// Dentro de cada caractere, vale a ordem da tabela (a primeira regra que casa vence).
+for (const regras of REGRAS_POR_INICIO.values()) regras.sort((a, b) => CODIGOS.indexOf(a) - CODIGOS.indexOf(b));
 
 // ── 2. Grifo: *texto* ───────────────────────────────────────────────────────────────────────
 // Abre um asterisco no começo de palavra seguido de algo que não é espaço nem outro asterisco;
@@ -267,15 +397,29 @@ export function parearGrifos(linhas, fixas = [], ignorar = new Map()) {
   for (let numero = 0; numero < linhas.length; numero += 1) {
     const texto = linhas[numero];
     if (!texto.includes("*") || texto.trimStart().startsWith("<")) continue;
+    // Grifo duplo escrito como *$*Design$**: grifo e variante tipográfica juntos. As marcas
+    // inteiras ("*$*" e "$**") abrem e fecham um par só, duplo.
+    for (const duplo of texto.matchAll(/\*\$\*(?=\S)(?:.*?\S)\$\*\*/g)) {
+      const de = duplo.index;
+      const fim = de + duplo[0].length;
+      pares.push({ abre: { linha: numero, de, ate: de + 3 }, fecha: { linha: numero, de: fim - 3, ate: fim }, duplo: true });
+      for (const coluna of [de, de + 2, fim - 2, fim - 1]) usados.add(`${numero}:${coluna}`);
+    }
     // No <F-> o asterisco costuma ser desenho: só vale o grifo aberto e fechado na mesma
     // linha, e o que sobra fica como está, sem aviso.
     const fixa = fixas[numero];
     const codigo = ignorar.get(numero);
+    // O "*" que fecha parênteses auxiliares (?b"a*) não é grifo.
+    const auxiliares = new Set([...texto.matchAll(AUXILIAR_FECHO)].map((achado) => achado.index + achado[0].length - 1));
     for (let coluna = texto.indexOf("*"); coluna >= 0; coluna = texto.indexOf("*", coluna + 1)) {
       if (usados.has(`${numero}:${coluna}`)) continue;
       if (codigo && coluna >= codigo.de && coluna < codigo.ate) continue;
-      // "?*": os parênteses auxiliares vazios (?...*), não um grifo.
-      if (texto[coluna - 1] === "?") continue;
+      if (auxiliares.has(coluna)) continue;
+      // "Edito?*ra": "?*" no meio da palavra são os parênteses auxiliares vazios, não um grifo.
+      // Já "*O que é vida?*" fecha o grifo depois da interrogação.
+      if (texto[coluna - 1] === "?" && LETRA.test(texto[coluna + 1] || "")) continue;
+      // "`*" é a multiplicação (2`*3), não grifo.
+      if (texto[coluna - 1] === "`") continue;
       if (!podeAbrir(texto, coluna)) {
         // "**" e "***" são asteriscos de verdade, por exemplo a nota (**).
         if (fixa || texto[coluna - 1] === "*" || texto[coluna + 1] === "*") continue;
@@ -332,7 +476,8 @@ function marcarTexto(linhas, fixas) {
       garantir(atual);
       const de = atual === par.abre.linha ? par.abre.ate : 0;
       const ate = atual === par.fecha.linha ? par.fecha.de : linhas[atual].length;
-      for (let c = de; c < ate; c += 1) estilo[atual][c] |= ESTILO.grifo;
+      const marca = par.duplo ? ESTILO.italico : ESTILO.grifo;
+      for (let c = de; c < ate; c += 1) estilo[atual][c] |= marca;
     }
   }
 
@@ -343,7 +488,8 @@ function marcarTexto(linhas, fixas) {
     if (!texto.includes("~") || texto.trimStart().startsWith("<")) continue;
     for (const endereco of texto.matchAll(/\S*(?:https?:|www\.)\S*/g)) {
       for (let coluna = endereco.index; coluna < endereco.index + endereco[0].length; coluna += 1) {
-        if (texto[coluna] !== "~") continue;
+        // "~," é o delimitador do endereço, que vira < >: fica para a tabela de códigos.
+        if (texto[coluna] !== "~" || texto[coluna + 1] === ",") continue;
         garantir(numero);
         saida[numero][coluna] = "";
       }
@@ -355,17 +501,19 @@ function marcarTexto(linhas, fixas) {
     const texto = linhas[numero];
     if (texto.trimStart().startsWith("<")) continue;
     for (let coluna = 0; coluna < texto.length; coluna += 1) {
-      if (saida[numero] && saida[numero][coluna] === "" && texto[coluna] === "~") continue;
+      // Marcas que um passo anterior já tirou: o "~" do endereço e o "*"/"$*" do grifo.
+      if (saida[numero] && saida[numero][coluna] === "" && "~*$".includes(texto[coluna])) continue;
       const regras = REGRAS_POR_INICIO.get(texto[coluna]);
       if (!regras) continue;
       for (const regra of regras) {
+        if (regra.foraDoDesenho && fixas?.[numero]) continue;
         regra.padrao.lastIndex = coluna;
         const achado = regra.padrao.exec(texto);
         if (!achado) continue;
         const tamanho = achado[0].length;
         if (!tamanho) continue;
         garantir(numero);
-        const tinta = typeof regra.tinta === "function" ? regra.tinta(achado) : regra.tinta;
+        const tinta = typeof regra.tinta === "function" ? regra.tinta(achado, { linhas, numero }) : regra.tinta;
         saida[numero][coluna] = tinta;
         for (let c = coluna + 1; c < coluna + tamanho; c += 1) saida[numero][c] = "";
         if (regra.estilo) for (let c = coluna; c < coluna + tamanho; c += 1) estilo[numero][c] |= regra.estilo;
@@ -416,7 +564,8 @@ function converterAvulso(texto) {
 // ── 4. Largura: a linha não pode passar da margem, senão o Word a quebra e o pareamento acaba ──
 
 function larguraDoCaractere(caractere, estiloDaParte) {
-  const tabela = estiloDaParte & ESTILO.grifo ? LARGURAS.negritoItalico : LARGURAS.normal;
+  // Só o negrito alarga a letra; o itálico do grifo duplo mede como o normal.
+  const tabela = estiloDaParte & ESTILO.grifo && !(estiloDaParte & ESTILO.italico) ? LARGURAS.negritoItalico : LARGURAS.normal;
   const largura = tabela.get(caractere.codePointAt(0));
   const base = largura ?? 1000;
   return estiloDaParte & (ESTILO.sobrescrito | ESTILO.subscrito) ? base * 0.65 : base;
@@ -501,7 +650,7 @@ function partesDaFaixa(faixa, linhas, marcado, cobertos) {
     // O hífen do corte dentro de um grifo sai grifado também.
     const resto = faixa.tinta.slice(ponteiro);
     const anterior = partes[partes.length - 1];
-    const grifo = resto === "-" && anterior ? anterior.estilo & ESTILO.grifo : 0;
+    const grifo = resto === "-" && anterior ? anterior.estilo & (ESTILO.grifo | ESTILO.italico) : 0;
     partes.push({ texto: resto, estilo: grifo });
   }
   return juntarPartes(partes);
@@ -542,7 +691,7 @@ function separador(texto) {
   const miolo = texto.trim();
   if (!/^(?::|•|●|wr)+$/.test(miolo) || (miolo.match(/:/g) || []).length < 3) return null;
   const enfeite = miolo !== ":".repeat(miolo.length);
-  const tinta = enfeite ? miolo.replaceAll(":", "—").replace(/wr|•/g, "●") : "—".repeat(Math.ceil(miolo.length / 2));
+  const tinta = enfeite ? miolo.replaceAll(":", "—").replace(/wr|●/g, "•") : "—".repeat(Math.ceil(miolo.length / 2));
   return { tinta, centro: /^ {2,}/.test(texto) || enfeite };
 }
 
@@ -577,6 +726,313 @@ function diagramar(partes, faixa, colunas) {
   return { partes, alinhar: null };
 }
 
+// ── 7. Desenhos no <F-> ─────────────────────────────────────────────────────────────────────
+// No braille, moldura, tabela, reta numérica e figuras são desenhadas com celas. A tinta tem de
+// ficar no mesmo lugar, cela a cela. Cada trecho <F-> é lido inteiro e cai num de dois modos:
+//
+// grade  O trecho tem linha de moldura (":" com cantos e junções) e nenhum código de desenho
+//        livre: tabela, quadro, reta numérica. Cada cela vira um caractere em Consolas. A linha
+//        de moldura vira traço contínuo, e cada canto ou junção é escolhido pelo desenho da
+//        cela (⠖ ⠲ descem, ⠓ ⠚ sobem, ⠗ ⠺ sobem e descem) e pelos vizinhos: ┌ ┬ ┐ ├ ┼ ┤ └ ┴ ┘.
+//        Nas outras linhas, "l" e "_" que caem debaixo de uma junção viram │; o texto fica onde
+//        está no braille (o sinal de maiúscula vira um espaço antes da letra).
+//
+// celas  O trecho tem códigos de desenho livre (ý ^ ~ û ¬ ¨ é…: círculo, triângulo, ângulo,
+//        transferidor). Cada cela vira a própria cela braille, menos os rótulos (letra
+//        maiúscula, número, grau), que saem em tinta, cada caractere na largura de uma cela.
+//        Linha com palavra (legenda dentro do <F->) continua texto comum.
+
+const HASTES = { "!": [false, true], "ÿ": [false, true], h: [true, false], j: [true, false], r: [true, true], w: [true, true] };
+const CAIXA = {
+  "0101": "┌", "1001": "┐", "0110": "└", "1010": "┘", "0111": "├", "1011": "┤",
+  "1101": "┬", "1110": "┴", "1111": "┼", "0011": "│", "0010": "│", "0001": "│",
+};
+
+// Linha só de moldura: ":" com cantos e junções, podendo ter várias caixas lado a lado.
+function ehLinhaDeMoldura(texto) {
+  const limpo = texto.trim();
+  return /^[!ÿhjrw: ]+$/.test(limpo) && /[!ÿhjrw]/.test(limpo) && (limpo.match(/:/g) || []).length >= 2;
+}
+
+// Colunas do texto que são moldura: um pedaço entre espaços só de ":" e cantos, com dois ":"
+// ou mais e algum canto. Serve também à caixa dentro de caixa ("l !:::ÿ !:::ÿ _").
+function colunasDeMoldura(texto) {
+  const colunas = new Set();
+  for (const achado of texto.matchAll(/(?<=^|\s)[!ÿhjrw:]+(?=\s|$)/g)) {
+    if (!/[!ÿhjrw]/.test(achado[0]) || (achado[0].match(/:/g) || []).length < 2) continue;
+    for (let c = achado.index; c < achado.index + achado[0].length; c += 1) colunas.add(c);
+  }
+  return colunas;
+}
+
+// O texto sem os pedaços de moldura (para ver se sobra código de desenho livre).
+function semMoldura(texto) {
+  const colunas = colunasDeMoldura(texto);
+  return [...texto].map((caractere, c) => (colunas.has(c) ? " " : caractere)).join("");
+}
+
+function linhaDeMoldura(texto) {
+  const limpo = texto.trimEnd();
+  const liga = (caractere) => caractere !== undefined && caractere !== " ";
+  return [...limpo].map((caractere, i) => {
+    if (caractere === " ") return " ";
+    if (caractere === ":") return "─";
+    const [sobe, desce] = HASTES[caractere];
+    const chave = [liga(limpo[i - 1]), liga(limpo[i + 1]), sobe, desce].map((v) => (v ? 1 : 0)).join("");
+    return CAIXA[chave] || "─";
+  }).join("");
+}
+
+// Celas de moldura da faixa: Map cela → caractere ("!", ":", "ÿ"…).
+function quadroDaFaixa(faixa, linhas) {
+  const colunas = colunasDeMoldura(linhas[faixa.linha] || "");
+  const quadro = new Map();
+  (faixa.braille || []).forEach((cela, k) => {
+    const origem = cela.fonte;
+    if (origem && origem.linha === faixa.linha && colunas.has(origem.de)) quadro.set(k, linhas[origem.linha][origem.de]);
+  });
+  return quadro;
+}
+
+// Celas onde a moldura tem haste para baixo ("desce") ou para cima ("sobe").
+function hastesDoQuadro(quadro, sentido) {
+  const colunas = new Set();
+  for (const [k, caractere] of quadro) if (HASTES[caractere]?.[sentido === "desce" ? 1 : 0]) colunas.add(k);
+  return colunas;
+}
+
+// A linha cela a cela, em texto de tinta. `colunas` são as celas onde passam as linhas
+// verticais ("l" e "_" ali viram │); `quadro`, as celas de moldura (caixa dentro da linha).
+// "_::_" solto (a chave de "1 unidade" na reta) vira └──┘.
+function linhaDeConteudo(faixa, linhas, marcado, colunas, quadro = new Map()) {
+  return unidadesDaFaixa(faixa, linhas, marcado, (k, original) => {
+    if (quadro.has(k)) {
+      const caractere = quadro.get(k);
+      if (caractere === ":") return "─";
+      const [sobe, desce] = HASTES[caractere];
+      return CAIXA[[quadro.has(k - 1), quadro.has(k + 1), sobe, desce].map((v) => (v ? 1 : 0)).join("")] || "─";
+    }
+    return colunas.has(k) && (original === "l" || original === "_") ? "│" : null;
+  }).map((unidade) => unidade.c).join("").trimEnd()
+    .replace(/_(:+)_/g, (_, meio) => `└${"─".repeat(meio.length)}┘`);
+}
+
+// Percorre as celas da faixa e devolve uma unidade por cela: { c, tipo }. `especial` pode
+// trocar a cela por um caractere (a │ da tabela). `rotulo(fonte)` diz se a cela é de um rótulo
+// (modo celas); sem ele, toda cela com texto sai como tinta (modo grade).
+function unidadesDaFaixa(faixa, linhas, marcado, especial = () => null, rotulo = null) {
+  const celas = faixa.braille || [];
+  const unidades = [];
+  let fila = "";
+  for (let k = 0; k < celas.length; k += 1) {
+    const cela = celas[k];
+    const fonte = cela.fonte;
+    const mesma = (outra) => outra?.fonte && fonte && outra.fonte.linha === fonte.linha && outra.fonte.de === fonte.de;
+    const original = fonte ? linhas[fonte.linha].slice(fonte.de, fonte.ate) : "";
+    const troca = especial(k, original);
+    if (troca) {
+      unidades.push({ c: troca, tipo: "tinta", fixa: true });
+      fila = "";
+      continue;
+    }
+    if (cela.tipo === "espaco") {
+      unidades.push({ c: rotulo ? "⠀" : " ", tipo: "vazia" });
+      fila = "";
+      continue;
+    }
+    if (rotulo && !rotulo(fonte)) {
+      unidades.push({ c: unicodeDaCela(cela.dots), tipo: "braille" });
+      fila = "";
+      continue;
+    }
+    if (!mesma(celas[k - 1])) {
+      // Começa um caractere do texto: o que ele vira na tinta entra na fila.
+      if (fonte) {
+        const convertida = marcado.saida[fonte.linha];
+        fila += convertida ? convertida.slice(fonte.de, fonte.ate).join("") : original;
+      } else fila += " ";
+    }
+    let restantes = 1;
+    while (mesma(celas[k + restantes])) restantes += 1;
+    if (fila.length >= restantes) {
+      unidades.push({ c: fila[0], tipo: "tinta" });
+      fila = fila.slice(1);
+    } else unidades.push({ c: rotulo ? "⠀" : " ", tipo: "vazia", sinal: true });
+  }
+  // A cela que sobra do sinal (de maiúscula, de número, de caixa alta) vira um espaço no começo
+  // do pedaço de texto: " Política", " -5", "  ABC", e não "P olítica", "- 5", "ABC  ".
+  // No desenho em celas o rótulo fica onde começa no braille ("90° C" não vira " 90°C"); só
+  // o sinal de menos leva o espaço para antes dele.
+  if (rotulo) {
+    for (let i = 1; i < unidades.length; i += 1) {
+      if (unidades[i].sinal && unidades[i - 1].tipo === "tinta" && unidades[i - 1].c === "-") {
+        [unidades[i - 1], unidades[i]] = [unidades[i], unidades[i - 1]];
+      }
+    }
+    return unidades;
+  }
+  const arrumadas = [];
+  let inicio = 0;
+  for (const unidade of unidades) {
+    if (unidade.sinal) arrumadas.splice(inicio, 0, unidade);
+    else {
+      arrumadas.push(unidade);
+      if (unidade.tipo !== "tinta" || unidade.fixa) inicio = arrumadas.length;
+    }
+  }
+  // Depois do último traço ou │ da linha nada precisa ficar alinhado: o espaço do sinal sai
+  // ("└─── Fim da Sexta Parte", e não "Fim da  Sexta  Parte").
+  // Só quando depois dele vem palavra: rótulo de reta ou número de tabela segue alinhado.
+  let ultimaFixa = -1;
+  arrumadas.forEach((unidade, i) => { if (unidade.fixa) ultimaFixa = i; });
+  if (ultimaFixa < 0 || !/\p{L}{3}/u.test(arrumadas.slice(ultimaFixa + 1).map((unidade) => unidade.c).join(""))) return arrumadas;
+  return arrumadas.filter((unidade, i) => !(unidade.sinal && i > ultimaFixa));
+}
+
+// Rótulos de um desenho livre, por coluna da linha do texto: maiúscula ({a ou A), número
+// (#ab, 60, -3, 2,5), grau (60}, 60°).
+function rotulosDaLinha(texto) {
+  const marcas = new Uint8Array(texto.length);
+  for (const achado of texto.matchAll(/#[a-j]+|-?\d+(?:[.,]\d+)*(?:°|\})?|\{\{?[a-zà-ú]|(?<![\p{L}])[A-ZÀ-Ý](?![a-zà-ú]{2})|°/gu)) {
+    for (let c = achado.index; c < achado.index + achado[0].length; c += 1) marcas[c] = 1;
+  }
+  return marcas;
+}
+
+// Código de desenho livre numa linha que não é de moldura: ý û ÿ ^ ~ ¬ ¨ @ `, uma vogal
+// acentuada sozinha (í, â: lados de triângulo) ou "éé…" (linha cheia).
+// Também os pontos sobre uma reta: "<>" (círculo), "*aa?" e "e''i" (ponto desenhado).
+const CODIGO_DE_DESENHO = /[ýûÿ^~¬¨@`]|(?:^|\s)[âíîóõéàèìòù](?=\s|$)|é{3,}|<>|\*[a-z]{1,3}\?|''/;
+
+// Palavra de verdade: quatro letras ou mais, sem código de desenho grudado ("*iccce?" é o
+// topo de um octógono), sem a mesma letra três vezes seguidas e com no máximo uma das letras
+// acentuadas que os desenhos usam como cela (â í î ó õ ý ÿ û). "Tarefas" é palavra.
+function temPalavra(texto) {
+  // Questão, alternativa ou fala com travessão ("1. O que é", "-- Use o que") é texto.
+  if (/^\s*(\d+\.|[a-h]\)|--)\s+\p{L}/u.test(texto)) return true;
+  // Maiúscula ("{"), caixa alta ("{{") e grifo ("*", "$") grudados na frente não contam.
+  const pedacos = texto.split(/\s+/).map((pedaco) => pedaco.replace(/^[("“{*$]+/, ""));
+  // Palavra tem vogal: "lwrl" e "cgq" são desenho.
+  const vogal = /[aeiouáéêôãàü]/i;
+  const palavras = pedacos.filter((pedaco) => /^\p{L}{2,}[.,;:!?]?$/u.test(pedaco) && !/[âíîóõýÿû]/.test(pedaco) && vogal.test(pedaco));
+  if (palavras.length >= 2) return true;
+  return pedacos.some((pedaco) => {
+    const limpo = pedaco.replace(/[.,;:!?)]+$/, "");
+    if (!/^\p{L}{4,}$/u.test(limpo) || /(\p{L})\1\1/u.test(limpo) || !vogal.test(limpo)) return false;
+    return (limpo.match(/[âíîóõýÿû]/g) || []).length <= 1;
+  });
+}
+
+// Faixa → { modo, grupo, texto, unidades? } para as faixas dos desenhos.
+function desenhosDasFaixas(faixas, linhas, fixas, marcado) {
+  const resultado = new Map();
+  const textos = faixas.filter((faixa) => faixa.tipo === "texto");
+  // Trecho <F->: do <F-> até o <F+> (cada <F-> começa um trecho novo).
+  const regiao = new Array(linhas.length).fill(-1);
+  let atual = -1;
+  for (let numero = 0; numero < linhas.length; numero += 1) {
+    if (!fixas[numero]) atual = -1;
+    else if (atual < 0 || /^<f-\s*>/i.test(linhas[numero].trim())) atual = numero;
+    regiao[numero] = atual;
+  }
+  const porRegiao = new Map();
+  for (const faixa of textos) {
+    if (!fixas[faixa.linha]) continue;
+    const id = regiao[faixa.linha];
+    if (!porRegiao.has(id)) porRegiao.set(id, []);
+    porRegiao.get(id).push(faixa);
+  }
+
+  for (const [id, grupo] of porRegiao) {
+    const fonteDe = (faixa) => linhas[faixa.linha] || "";
+    // A lista de símbolos (com o desenho das setas) já tem tratamento próprio.
+    if (grupo.some((faixa) => marcado.lista.has(faixa.linha) || marcado.lista.has(faixa.linha - 1) || marcado.lista.has(faixa.linha + 1))) continue;
+    const livre = grupo.some((faixa) => {
+      const fonte = fonteDe(faixa);
+      const resto = semMoldura(fonte);
+      return !temPalavra(resto) && CODIGO_DE_DESENHO.test(resto);
+    });
+    if (livre) {
+      for (const faixa of grupo) {
+        const fonte = fonteDe(faixa);
+        if (temPalavra(fonte)) continue; // legenda dentro do desenho: texto comum
+        if (ehLinhaDeMoldura(fonte)) {
+          // Moldura dentro do desenho livre: o traço, cada um na largura de uma cela.
+          const unidades = [...linhaDeMoldura(fonte)].map((c) => (c === " " ? { c: "⠀", tipo: "vazia" } : { c, tipo: "caixa" }));
+          resultado.set(faixa, { modo: "celas", grupo: `desenho ${id}`, unidades, texto: unidades.map((unidade) => unidade.c).join("") });
+          continue;
+        }
+        const marcas = rotulosDaLinha(fonte);
+        const unidades = unidadesDaFaixa(faixa, linhas, marcado, () => null, (origem) => origem && origem.linha === faixa.linha && marcas[origem.de] === 1);
+        while (unidades.length && unidades[unidades.length - 1].tipo === "vazia") unidades.pop();
+        resultado.set(faixa, { modo: "celas", grupo: `desenho ${id}`, unidades, texto: unidades.map((unidade) => unidade.c).join("") });
+      }
+      continue;
+    }
+    if (!grupo.some((faixa) => colunasDeMoldura(fonteDe(faixa)).size)) continue;
+    // Linhas verticais, cela a cela: um "l" ou "_" vira │ quando a linha vizinha (de cima ou de
+    // baixo) tem, na mesma cela, um canto que vai até ele ou outro lado que já é vertical. Assim
+    // a vertical só passa por linhas encostadas, e um colchete solto ("_::_") não vira tabela.
+    const moldura = grupo.map((faixa) => ehLinhaDeMoldura(fonteDe(faixa)));
+    const quadros = grupo.map((faixa) => quadroDaFaixa(faixa, linhas));
+    const lados = grupo.map((faixa, indice) => {
+      const conjunto = new Set();
+      if (moldura[indice]) return conjunto;
+      (faixa.braille || []).forEach((cela, k) => {
+        const origem = cela.fonte;
+        const caractere = origem ? linhas[origem.linha].slice(origem.de, origem.ate) : "";
+        if ((caractere === "l" || caractere === "_") && !quadros[indice].has(k)) conjunto.add(k);
+      });
+      return conjunto;
+    });
+    const verticais = grupo.map(() => new Set());
+    grupo.forEach((faixa, indice) => {
+      if (moldura[indice]) return;
+      if (indice > 0) for (const k of hastesDoQuadro(quadros[indice - 1], "desce")) if (lados[indice].has(k)) verticais[indice].add(k);
+      if (indice + 1 < grupo.length) for (const k of hastesDoQuadro(quadros[indice + 1], "sobe")) if (lados[indice].has(k)) verticais[indice].add(k);
+    });
+    for (let mudou = true; mudou;) {
+      mudou = false;
+      for (let indice = 0; indice < grupo.length; indice += 1) {
+        for (const vizinho of [indice - 1, indice + 1]) {
+          if (vizinho < 0 || vizinho >= grupo.length || moldura[indice] || moldura[vizinho]) continue;
+          for (const k of verticais[vizinho]) {
+            if (lados[indice].has(k) && !verticais[indice].has(k)) {
+              verticais[indice].add(k);
+              mudou = true;
+            }
+          }
+        }
+      }
+    }
+    grupo.forEach((faixa, indice) => {
+      const fonte = fonteDe(faixa);
+      const texto = moldura[indice] ? linhaDeMoldura(fonte) : linhaDeConteudo(faixa, linhas, marcado, verticais[indice], quadros[indice]);
+      resultado.set(faixa, { modo: "grade", grupo: `desenho ${id}`, texto });
+    });
+  }
+  return resultado;
+}
+
+// Largura de um caractere da tinta na Verdana, em fração da altura da fonte (para o .docx
+// completar até a largura da cela num desenho em celas).
+export function larguraNaVerdana(caractere) {
+  return (LARGURAS.normal.get(caractere.codePointAt(0)) ?? 600) / 1000;
+}
+
+// A linha do desenho vai em fonte monoespaçada (Consolas: 0,55 da altura por caractere); se
+// não couber na margem, a fonte diminui, nunca aperta (apertar desalinharia a grade). As
+// celas braille (Segoe UI Symbol) medem 0,753.
+const LARGURA_MONO = 0.55;
+export const LARGURA_CELA = 0.753;
+export const LARGURA_CELA_VAZIA = 0.651;
+function ajustarMono(texto, formato, util, largura = LARGURA_MONO) {
+  const caracteres = [...texto].length;
+  let tamanho = formato.tamanho;
+  while (tamanho > 8 && caracteres * largura * tamanho > util) tamanho -= 0.5;
+  return { pontos: caracteres * largura * tamanho, condensar: 0, tamanho };
+}
+
 export function montarTinta(linhas, opcoes, formatoTinta = {}) {
   const formato = { ...FORMATO_TINTA, ...formatoTinta };
   const paginacao = formatar(linhas, opcoes, false);
@@ -585,6 +1041,7 @@ export function montarTinta(linhas, opcoes, formatoTinta = {}) {
   const marcado = marcarTexto(linhas, fixas);
   const cobertos = linhas.map((linha) => new Uint8Array(linha.length));
   const util = (formato.larguraCm - formato.margemEsquerdaCm - formato.margemDireitaCm) * PT_POR_CM;
+  const desenhos = desenhosDasFaixas(faixas, linhas, fixas, marcado);
 
   const paginas = [];
   const ondeEsta = new Map(); // linha do texto → [{ de, ate, pagina, linha }]
@@ -612,10 +1069,20 @@ export function montarTinta(linhas, opcoes, formatoTinta = {}) {
       partes = [];
     }
     let alinhar = faixa.tipo === "cabecalho" ? "centro" : null;
-    if (faixa.tipo === "texto") ({ partes, alinhar } = diagramar(partes, faixa, paginacao.estrutura?.[faixa.pagina]?.colunas));
+    const desenho = desenhos.get(faixa);
+    if (desenho) partes = [{ texto: desenho.texto, estilo: 0 }];
+    else if (faixa.tipo === "texto") ({ partes, alinhar } = diagramar(partes, faixa, paginacao.estrutura?.[faixa.pagina]?.colunas));
     const texto = partes.map((parte) => parte.texto).join("");
-    const ajuste = ajustarLargura(partes, formato, util);
+    const ajuste = !desenho ? ajustarLargura(partes, formato, util)
+      : ajustarMono(texto, formato, util, desenho.modo === "celas" ? LARGURA_CELA : LARGURA_MONO);
     const linha = { tipo: faixa.tipo, partes, texto, origem: faixa.linha ?? null, alinhar, ...ajuste };
+    // mono: moldura ou tabela em fonte monoespaçada; celas: desenho livre em celas braille.
+    if (desenho?.modo === "grade") linha.mono = true;
+    if (desenho?.modo === "celas") {
+      linha.celas = true;
+      linha.unidades = desenho.unidades;
+    }
+    if (desenho) linha.grupoDesenho = desenho.grupo;
     paginaAtual.linhas.push(linha);
 
     const onde = { pagina: paginaAtual.numero, folha: paginaAtual.indice + 1, linha: numeroNaPagina };
@@ -633,10 +1100,30 @@ export function montarTinta(linhas, opcoes, formatoTinta = {}) {
     if (suspeitos.length) {
       avisos.push({ ...onde, gravidade: "aviso", tipo: "codigo", texto: `código braille sem equivalente em tinta (${suspeitos.join(" ")}): “${texto.trim()}”` });
     }
-    if (ajuste.tamanho < formato.tamanho) {
+    if (desenho) {
+      // O tamanho do desenho é acertado no fim, igual para todas as linhas dele.
+    } else if (ajuste.tamanho < formato.tamanho) {
       avisos.push({ ...onde, gravidade: "aviso", tipo: "largura", texto: `linha larga demais: saiu em ${ajuste.tamanho} pt para caber na margem` });
     } else if (ajuste.condensar) {
       avisos.push({ ...onde, gravidade: "info", tipo: "largura", texto: `linha apertada em ${(ajuste.condensar / 20).toFixed(2)} pt por letra para caber na margem` });
+    }
+  }
+
+  // Todas as linhas de um desenho com o mesmo tamanho de fonte (o da linha mais larga), senão
+  // a figura sai torta.
+  const grupos = new Map();
+  for (const pagina of paginas) {
+    for (const linha of pagina.linhas) {
+      if (!linha.grupoDesenho) continue;
+      if (!grupos.has(linha.grupoDesenho)) grupos.set(linha.grupoDesenho, { linhas: [], pagina: pagina.numero, folha: pagina.indice + 1, linha: pagina.linhas.indexOf(linha) + 1 });
+      grupos.get(linha.grupoDesenho).linhas.push(linha);
+    }
+  }
+  for (const grupo of grupos.values()) {
+    const tamanho = Math.min(...grupo.linhas.map((linha) => linha.tamanho));
+    for (const linha of grupo.linhas) linha.tamanho = tamanho;
+    if (tamanho < formato.tamanho) {
+      avisos.push({ pagina: grupo.pagina, folha: grupo.folha, linha: grupo.linha, gravidade: "aviso", tipo: "largura", texto: `desenho largo demais: saiu em ${tamanho} pt para caber na margem` });
     }
   }
 

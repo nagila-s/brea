@@ -5,8 +5,8 @@
 // paginação que o editor mostra. O braille depois de finalizar tem de ser idêntico ao de
 // antes; quem chama confere com `mesmoBraille`.
 
-import { classificar, preparar } from "./comandos.js?edicao=27";
-import { formatar } from "./pagina.js?edicao=34";
+import { classificar, preparar } from "./comandos.js?edicao=29";
+import { formatar } from "./pagina.js?edicao=39";
 import { traduzir } from "./motor.js?edicao=28";
 
 // Onde, no texto, começa uma página: a linha e a coluna da primeira letra que foi para ela.

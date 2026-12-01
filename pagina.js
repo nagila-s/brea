@@ -1,5 +1,5 @@
 import { caractereMeta, traduzir, unicodeDaCela } from "./motor.js?edicao=28";
-import { aplicar, classificar } from "./comandos.js?edicao=27";
+import { aplicar, classificar } from "./comandos.js?edicao=29";
 
 // Estado das aspas e do parêntese no começo do documento. Ele passa de uma linha para a outra
 // no documento inteiro: um ")" numa linha cujo "(" ficou na linha de cima não é o
@@ -116,9 +116,13 @@ function foto(doc) {
   };
 }
 
+// A margem do <M…> ocupa exatamente as celas do texto dela, com os espaços que a pessoa escreveu
+// ("<Ml  >" são 3 celas). O BF não acrescenta espaço: com uma cela a mais, a linha de 34 celas
+// perdia a última palavra para a linha de baixo e a página inteira se deslocava. Conferido nas
+// tintas do BF no acervo (<ml  > → "l  3, 8", <M| > → "| Em entrevista").
 function margemDe(texto, opcoes, cache) {
   if (!texto) return [];
-  return [...celasDe(texto, opcoes, cache), espaco()];
+  return celasDe(texto, opcoes, cache);
 }
 
 const MEMORIA_HIFEN = Uint8Array.from([
@@ -188,6 +192,30 @@ function byteTexto(cela) {
   return (cela.metaTexto ?? cela.meta ?? 0) & 0xff;
 }
 
+// Sinais que vêm antes da letra e não contam como letra: maiúscula ({), grifo (*), número (#),
+// sinal simples (`), restituidor ($), minúscula latina (~), aspas e parênteses.
+const SINAIS_ANTES_DA_LETRA = new Set([0x7b, 0x2a, 0x23, 0x60, 0x24, 0x7e, 0x22, 0x28, 0x5f, 0x5b, 0x2e, 0x27]);
+// Pontuação depois da letra (o parêntese composto termina com a cela do ponto 3, que é 0x2e).
+const NAO_LETRAS_DEPOIS = new Set([0x2e, 0x2c, 0x3b, 0x3a, 0x21, 0x3f, 0x29, 0x5d, 0x22, 0x2a, 0x27]);
+
+// Quantas letras a palavra deixaria na linha de cima se fosse cortada antes da posição ebx.
+function letrasAntesDoCorte(ler, ebx) {
+  let letras = 0;
+  for (let posicao = ebx - 1; posicao >= 1 && ler(posicao) !== 0x20; posicao -= 1) {
+    if (!SINAIS_ANTES_DA_LETRA.has(ler(posicao))) letras += 1;
+  }
+  return letras;
+}
+
+// Quantas letras iriam para a linha de baixo se a palavra fosse cortada antes da posição ebx.
+function letrasDepoisDoCorte(ler, ebx) {
+  let letras = 0;
+  for (let posicao = ebx; ler(posicao) !== 0x20 && ler(posicao) !== 0; posicao += 1) {
+    if (!NAO_LETRAS_DEPOIS.has(ler(posicao))) letras += 1;
+  }
+  return letras;
+}
+
 function partirImpresso(celas, largura, separar) {
   const ler = (posicao) => (posicao >= 1 && posicao <= celas.length ? byteTexto(celas[posicao - 1]) : 0);
   const semHifen = (cabeca, cauda) => ({ cabeca, cauda, hifen: false });
@@ -203,7 +231,9 @@ function partirImpresso(celas, largura, separar) {
   let ebx = ler(largura) === 0x20 ? largura + 1 : largura;
   if (ler(largura) !== 0x20) {
     while (ebx > 10 && ler(ebx - 1) !== 0x20) {
-      if (!separar || ler(ebx - 2) === 0x20 || !pontoDeHifen(ler, ebx)) {
+      // Nunca deixa uma letra só na linha de cima ("I-magem", "(a-zul") nem na de baixo
+      // ("Schoo-l."): sinais e pontuação em volta não contam como letra (decisão da equipe, A9).
+      if (!separar || ler(ebx - 2) === 0x20 || letrasAntesDoCorte(ler, ebx) < 2 || letrasDepoisDoCorte(ler, ebx) < 2 || !pontoDeHifen(ler, ebx)) {
         ebx -= 1;
         continue;
       }
@@ -256,7 +286,10 @@ function celasDasPartes(partes, opcoes, cache, estado = ESTADO_INICIAL) {
   let anterior = "";
   for (const parte of partes) {
     const extra = { linhaOrigem: parte.origem, silabas: parte.silabas, tinta: parte.tinta };
-    if (anterior && !anterior.endsWith("-") && !anterior.endsWith(" ") && !parte.texto.startsWith(" ")) {
+    // Linha que termina em hífen simples ("desen-") é palavra partida: junta sem espaço. Já o
+    // travessão no fim da linha ("gleba 2 --") não parte palavra: a seguinte vem com espaço.
+    const partida = anterior.endsWith("-") && !anterior.endsWith("--");
+    if (anterior && !partida && !anterior.endsWith(" ") && !parte.texto.startsWith(" ")) {
       celas.push({ ...espaco(), ...extra });
     }
     const mapa = parte.fazMapa?.();
@@ -365,7 +398,11 @@ function montarSegmentos(linhas, opcoes, avisos = []) {
       if (!comando.imprimir) continue;
     }
 
-    const texto = bruta;
+    // No texto corrido, o BF apara os espaços do fim de cada linha antes de juntar o parágrafo
+    // (0049BBE0): "observaram····" + "levantarão" dá um espaço só. Sem aparar, cada espaço
+    // sobrando virava uma cela vazia e a palavra seguinte descia de linha (conferido contra as
+    // tintas do BF no acervo). No <F-> a linha fica como está.
+    const texto = doc.ajuste ? bruta.replace(/ +$/, "") : bruta;
     const original = linhas[indice];
     const mapa = () => mapaDaLinha(original);
     // Linha vazia é linha em branco também no <F-> (o sumário depende disso).

@@ -1,4 +1,4 @@
-import { classificar, preparar, resumo } from "./comandos.js";
+import { classificar, formatoDoArquivo, preparar, reescreverFormato, resumo } from "./comandos.js";
 
 function tipo(linha) {
   return classificar(linha)?.tipo || null;
@@ -70,4 +70,37 @@ if (det("<12a>").numero !== "12" || !det("<12a>").imprimir) throw new Error("<12
 if (det("<12") !== null || det("<") !== null || det("  <P>") !== null) throw new Error("texto");
 if (!det("<M").imprimir || !det("<G+>").imprimir || det("<M>").tipo !== "margem") throw new Error("M/G inválidos");
 if (det("<G* 3 figura.grb>").tipo !== "grafico-arquivo") throw new Error("gráfico");
+// Formato declarado no começo do arquivo (vale sobre a configuração do programa).
+{
+  const formatos = [
+    [["<*** 28 linhas x 34 caracteres>", "<*** com interponto>", "<*** com separação de sílabas>", "<r->", "<t->", "", "Texto"], "34x28 i s 0/1/2"],
+    [["< Caracteres 34 x 28 Linhas >", "< Face A e B -- Com Interponto >", "< Ímpar 3 / Par 3 -- Separar sílabas >", "<T->"], "34x28 i s 0/1/2"],
+    [["<t->", "<*** 25 linhas x 30 caracteres>", "<*** sem interponto>", "<*** sem separação de sílabas>"], "30x25 - - 1/2/3"],
+    [["<***34caracteresx28linhas>", "<***sem interponto>", "<***sem hifenização>", "<t->", "", "  Olá,"], "34x28 - - 0/1/2"],
+    [["<*** CAPA + I a LII + 1 a 40 = 96 páginas>", "<*** 28 linhas x 34 caracteres>"], "34x28 ? ? 1//"],
+    [["Texto", "<*** 25 linhas x 30 caracteres>"], "undefinedxundefined ? ? //"],
+  ];
+  const marca = (valor) => (valor === true ? "i" : valor === false ? "-" : "?");
+  for (const [linhas, esperado] of formatos) {
+    const f = formatoDoArquivo(linhas);
+    const obtido = `${f.colunas}x${f.linhas} ${marca(f.interponto)} ${f.silabas === true ? "s" : f.silabas === false ? "-" : "?"} ${f.onde.tamanho ?? ""}/${f.onde.interponto ?? ""}/${f.onde.silabas ?? ""}`;
+    if (obtido !== esperado) throw new Error(`formato do arquivo: ${linhas[0]} → ${obtido} (esperado ${esperado})`);
+  }
+  const reescritas = [
+    [["< Caracteres 34 x 28 Linhas >", "tamanho", { linhas: 25, colunas: 30 }], "< Caracteres 30 x 25 Linhas >"],
+    [["<*** 28 linhas x 34 caracteres>", "tamanho", { linhas: 25, colunas: 30 }], "<*** 25 linhas x 30 caracteres>"],
+    [["< Face A e B -- Com Interponto >", "interponto", false], "< Face A e B -- Sem Interponto >"],
+    [["<*** sem interponto>", "interponto", true], "<*** com interponto>"],
+    [["< Ímpar 3 / Par 3 -- Separar sílabas >", "silabas", false], "< Ímpar 3 / Par 3 -- Não separar sílabas >"],
+    [["< Ímpar 3 / Par 3 -- Não separar sílabas >", "silabas", true], "< Ímpar 3 / Par 3 -- Separar sílabas >"],
+    [["<*** com separação de sílabas>", "silabas", false], "<*** sem separação de sílabas>"],
+    [["<***sem hifenização>", "silabas", true], "<***com hifenização>"],
+    [["<***com hifenização>", "silabas", false], "<***sem hifenização>"],
+  ];
+  for (const [[linha, campo, valor], esperado] of reescritas) {
+    const obtido = reescreverFormato(linha, campo, valor);
+    if (obtido !== esperado) throw new Error(`reescrever ${linha}: ${obtido}`);
+  }
+}
+
 console.log("ok");

@@ -142,6 +142,9 @@ dialog legend { color: var(--destaque); padding: 0 4px; }
 
 dialog label { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 
+/* Formato declarado no começo do arquivo, acima dos campos que ele controla. */
+.nota-formato { margin: 4px 0 8px; font-size: 0.9em; color: var(--destaque); max-width: 46ch; }
+
 .ferramentas {
   display: flex;
   align-items: center;
@@ -391,6 +394,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 
 .faixa .escape { color: #9a9a9a; }
 
+/* Cela vazia desenhada como cela cheia invisível: mesma largura das outras (pareada.js). */
+.lado-braille .cela-vazia { color: transparent; }
+
 /* Grifo: o asterisco (e o "$" do grifo duplo) mais claro, o texto em negrito; no grifo duplo,
    negrito e itálico. A fonte é monoespaçada, então a coluna do cursor não muda. */
 .faixa .grifo-marca { color: #a3a3a3; }
@@ -527,6 +533,46 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 .sel-tinta { left: calc(6px + var(--de) * 1ch); width: calc(var(--n) * 1ch); }
 .sel-braille { left: calc(14px + var(--de) * var(--cela, 22px)); width: calc(var(--n) * var(--cela, 22px)); }
 .pareada.com-selecao .cursor-pareado { opacity: 0.6; }
+
+/* Revisão do livro: janela não modal no canto, para o texto continuar à vista. */
+#revisao {
+  position: fixed;
+  inset: auto 12px 36px auto;
+  margin: 0;
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 72vh;
+  z-index: 20;
+}
+#revisao[open] { display: flex; flex-direction: column; }
+#revisao h2 { margin-bottom: 4px; }
+#revisao-resumo { margin: 0 0 6px; font-size: 0.9em; }
+.revisao-filtros { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-bottom: 6px; }
+.revisao-filtros label { display: inline-flex; margin: 0; }
+#revisao-regra { max-width: 100%; }
+#revisao-lista { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--borda-forte); border-radius: 3px; }
+#revisao-lista li + li { border-top: 1px solid var(--borda-forte); }
+.item-revisao {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-left: 4px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.item-revisao:hover, .item-revisao:focus-visible, .item-revisao.atual { background: rgba(255, 255, 255, 0.08); }
+.item-revisao.erro { border-left-color: #e05a4f; }
+.item-revisao.aviso { border-left-color: var(--destaque); }
+.revisao-onde { font-size: 0.8em; opacity: 0.75; }
+.revisao-detalhe { font-size: 0.9em; }
+.item-revisao code { font-size: 0.85em; opacity: 0.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.revisao-mais { padding: 6px 8px; font-size: 0.85em; opacity: 0.75; }
 
 /* Relatório da versão tinta */
 #tinta-dialogo { max-width: 760px; width: 90vw; }

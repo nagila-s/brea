@@ -13,8 +13,36 @@ const NOMES_MARCAS = {
 
 const CLASSE_MARCA = { "R+": "r", "F-": "f", "S-": "s", "I+": "i", M: "m" };
 
+// Na Segoe UI Symbol a cela vazia (⠀) é mais estreita que as outras (65 contra 75): numa
+// moldura ou tabela do <F->, as linhas com mais espaços ficavam mais curtas e o desenho saía
+// torto na tela, embora o braille estivesse certo. O vazio vira uma cela cheia invisível, da
+// mesma largura das outras; o cursor e a seleção já medem pela cela cheia (⠿).
 function brailleDe(celas) {
-  return celas.map((cela) => (cela.tipo === "espaco" ? "⠀" : unicodeDaCela(cela.dots))).join("");
+  const fragmento = document.createDocumentFragment();
+  let cheias = "";
+  let vazias = 0;
+  const soltar = () => {
+    if (cheias) fragmento.append(cheias);
+    if (vazias) {
+      const vazio = document.createElement("span");
+      vazio.className = "cela-vazia";
+      vazio.textContent = "⠿".repeat(vazias);
+      fragmento.append(vazio);
+    }
+    cheias = "";
+    vazias = 0;
+  };
+  for (const cela of celas) {
+    if (cela.tipo === "espaco") {
+      if (cheias) soltar();
+      vazias += 1;
+    } else {
+      if (vazias) soltar();
+      cheias += unicodeDaCela(cela.dots);
+    }
+  }
+  soltar();
+  return fragmento;
 }
 
 // O "`" é o caractere de escape: aparece na tinta, mas não vira cela.
@@ -126,7 +154,7 @@ function linhaDaFaixa(faixa) {
 
   const braille = document.createElement("span");
   braille.className = "lado-braille";
-  braille.textContent = brailleDe(faixa.braille || []);
+  braille.append(brailleDe(faixa.braille || []));
 
   if (faixa.tipo === "cabecalho") linha.title = "cabeçalho da página (não editável)";
   if (faixa.tipo === "comentario") linha.title = "comentário: não vai para o braille";

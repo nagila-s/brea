@@ -3,7 +3,7 @@
 // entrelinha fixos no próprio arquivo. Também lê de volta o .docx que gravou, para conferir
 // que cada página e cada linha do arquivo batem com o braille.
 
-import { ESTILO, temNaFonte } from "./tinta.js?edicao=7";
+import { ESTILO, LARGURA_CELA, LARGURA_CELA_VAZIA, larguraNaVerdana, temNaFonte } from "./tinta.js?edicao=19";
 
 const TWIPS_POR_CM = 1440 / 2.54;
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -16,16 +16,29 @@ function xml(texto) {
 // Verdana (setas, por exemplo), que vai na fonte de símbolos para o Word não escolher outra.
 function runsDaLinha(linha) {
   const runs = [];
+  // Desenho em celas: uma unidade por cela. Celas braille e vazias seguidas vão juntas; cada
+  // rótulo (tinta) é um run, porque o espaçamento que completa a cela depende da letra.
+  if (linha.celas && linha.unidades) {
+    for (const unidade of linha.unidades) {
+      const ultimo = runs[runs.length - 1];
+      if (unidade.tipo !== "tinta" && unidade.tipo !== "caixa" && ultimo && ultimo.unidade === unidade.tipo) ultimo.texto += unidade.c;
+      else runs.push({ texto: unidade.c, estilo: 0, unidade: unidade.tipo, vazia: unidade.tipo === "vazia" });
+    }
+    return runs;
+  }
   for (const parte of linha.partes) {
     if (parte.tab) {
       runs.push({ tab: parte.tab });
       continue;
     }
     for (const caractere of parte.texto) {
-      const simbolo = caractere !== " " && !temNaFonte(caractere);
+      // A linha de desenho (moldura, tabela, celas) vai inteira numa fonte só.
+      const simbolo = !linha.mono && !linha.celas && caractere !== " " && !temNaFonte(caractere);
+      // No desenho em celas, a cela vazia é um run à parte, que ganha espaçamento (ver abaixo).
+      const vazia = Boolean(linha.celas) && caractere === "⠀";
       const ultimo = runs[runs.length - 1];
-      if (ultimo && !ultimo.tab && ultimo.estilo === parte.estilo && ultimo.simbolo === simbolo) ultimo.texto += caractere;
-      else runs.push({ texto: caractere, estilo: parte.estilo, simbolo });
+      if (ultimo && !ultimo.tab && ultimo.estilo === parte.estilo && ultimo.simbolo === simbolo && ultimo.vazia === vazia) ultimo.texto += caractere;
+      else runs.push({ texto: caractere, estilo: parte.estilo, simbolo, vazia });
     }
   }
   return runs;
@@ -33,15 +46,26 @@ function runsDaLinha(linha) {
 
 function propriedadesDoRun(run, linha, formato) {
   const props = [];
-  if (run.simbolo) {
+  if (linha.mono) props.push('<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas" w:eastAsia="Consolas"/>');
+  else if (linha.celas && run.unidade !== "tinta") props.push('<w:rFonts w:ascii="Segoe UI Symbol" w:hAnsi="Segoe UI Symbol" w:cs="Segoe UI Symbol" w:eastAsia="Segoe UI Symbol"/>');
+  else if (run.simbolo) {
     const fonte = xml(formato.fonteSimbolos);
     props.push(`<w:rFonts w:ascii="${fonte}" w:hAnsi="${fonte}" w:cs="${fonte}" w:eastAsia="${fonte}"/>`);
   }
-  if (run.estilo & ESTILO.grifo) {
+  // Grifo duplo: só itálico, mesmo dentro de um grifo simples.
+  if (run.estilo & ESTILO.italico) props.push("<w:i/><w:iCs/>");
+  else if (run.estilo & ESTILO.grifo) {
     if (formato.grifo !== "italico") props.push("<w:b/><w:bCs/>");
     props.push("<w:i/><w:iCs/>");
   }
   if (linha.condensar) props.push(`<w:spacing w:val="${-linha.condensar}"/>`);
+  // A cela vazia da Segoe UI Symbol é mais estreita que as outras: o espaçamento completa a
+  // diferença (em vigésimos de ponto), para o desenho em celas não sair torto.
+  if (run.vazia) props.push(`<w:spacing w:val="${Math.round((LARGURA_CELA - LARGURA_CELA_VAZIA) * linha.tamanho * 20)}"/>`);
+  // Rótulo no desenho em celas: a letra (Verdana) completada até a largura da cela braille.
+  if (linha.celas && run.unidade === "tinta") props.push(`<w:spacing w:val="${Math.round((LARGURA_CELA - larguraNaVerdana(run.texto)) * linha.tamanho * 20)}"/>`);
+  // Traço de moldura no desenho em celas: na Segoe UI Symbol mede 0,5; completa até a cela.
+  if (linha.celas && run.unidade === "caixa") props.push(`<w:spacing w:val="${Math.round((LARGURA_CELA - 0.5) * linha.tamanho * 20)}"/>`);
   if (linha.tamanho !== formato.tamanho) {
     const meio = Math.round(linha.tamanho * 2);
     props.push(`<w:sz w:val="${meio}"/><w:szCs w:val="${meio}"/>`);

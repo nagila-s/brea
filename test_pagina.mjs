@@ -245,4 +245,22 @@ if (fixaComBranco.length !== 3 || fixaComBranco[1].trim() !== "") throw new Erro
   if (braille(["mural c.", "1932-1934). Acervo"]).includes("⠙⠠⠜")) throw new Error("parêntese numérico sem o de abrir");
 }
 
+// Margem <M…>: ocupa exatamente as celas escritas, sem espaço a mais (Ápis Mais Arte, parte 2:
+// com uma cela a mais, "mesma" descia de linha e a página inteira se deslocava).
+{
+  const tintaDe = (linhas) => formatar(linhas, opcoes, true).linhas.filter((linha) => linha.tipo === "tinta").map((linha) => linha.texto);
+  const margem = tintaDe(["<T->", "<r+>", "<Ml  >", "*gerações*: são os grupos de pessoas que nasceram na mesma época ou têm a mesma idade.", "<M>", "<r->"]);
+  const esperado = ["l  9gera&[es93 s>o os grupos de", "l    pessoas que nasceram na mesma", "l    =poca ou t<m a mesma idade'"];
+  if (margem.join("|") !== esperado.join("|")) throw new Error(`margem: ${JSON.stringify(margem)}`);
+  // Espaços no fim da linha do texto não viram celas: o BF apara antes de juntar o parágrafo
+  // (AC Arte 7º, parte 3: "observaram····" + "levantarão").
+  const aparado = tintaDe(["<T->", "  Depois de terem concluído a apresentação, os colegas que observaram    ", "levantarão hipóteses sobre de quem se tratava."]);
+  if (!aparado.some((linha) => linha.includes("observaram levantar"))) throw new Error(`espaços no fim da linha: ${JSON.stringify(aparado)}`);
+  // Travessão no fim da linha (com espaço depois, que é aparado): a palavra seguinte não gruda.
+  const travessao = tintaDe(["<T->", "  direção à gleba 2 -- ", "Cultivo da gleba 1 vai para o local."]);
+  if (!/-- \.?cultivo/i.test(travessao.join(" "))) throw new Error(`travessão no fim da linha: ${JSON.stringify(travessao)}`);
+  const barra = tintaDe(["<T->", "<M| >", "Em entrevista ao site.", "<M>"]);
+  if (!/^_ .?[Ee]m entrevista/.test(barra[0])) throw new Error(`margem "| ": ${JSON.stringify(barra)}`);
+}
+
 console.log("ok", junto[0], silabas.join(" / "), paragrafo[0], faixa);
