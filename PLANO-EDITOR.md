@@ -84,7 +84,7 @@ Até a etapa 6, o editor antigo continuou sendo o padrão e o novo entrava pela 
 - **Fundo colorido:** o trecho que ela afeta, até a marcação que a desliga ou até o fim do documento, ganha uma cor de fundo atrás do texto.
 - **Cores:** cada código tem a sua (por exemplo, recuo em azul-claro e sem auto-ajuste em lilás). As cores ficam em variáveis no CSS, para poderem ser ajustadas.
 - **Sobreposição:** quando duas marcações valem ao mesmo tempo, as faixas se sobrepõem. A proposta é mostrar uma barra fina na margem esquerda para cada código ativo, além do fundo do mais interno.
-- **Hover:** passar o mouse sobre o trecho mostra uma dica com os códigos que valem ali, por exemplo "R+ recuo de dois · F- sem auto-ajuste".
+- **Hover:** passar o mouse sobre o trecho mostra uma dica com os códigos que valem ali, por exemplo "R+ recuo · F- sem auto-ajuste".
 - **Criar e apagar:** por enquanto, só pelos botões da barra (R±, F±, S±, I±). Eles inserem e removem o código no texto. Apagar a marcação fica disponível na dica do hover.
 
 ### Quebra de página
@@ -99,9 +99,9 @@ Até a etapa 6, o editor antigo continuou sendo o padrão e o novo entrava pela 
   - **Quebra no meio de um parágrafo:** o Finalizar parte a linha do texto exatamente onde o braille parte e põe o `<P>` entre as duas partes.
     - **Fora do recuo:** a continuação começa na coluna 1 e por isso não vira parágrafo novo, que só começa com dois espaços.
     - **Dentro de um trecho com recuo (`<R+>`):** a continuação recebe dois espaços no início, no começo da página seguinte. Assim ela segue a forma das outras linhas do recuo, em que toda linha depois da primeira começa com dois espaços.
-- **Palavra separada na última linha da página:** não acontece. Se a separação silábica cairia na última linha de uma página, a palavra inteira vai para a página seguinte.
-  - Esta é uma regra nova da paginação, que vale sempre, não só ao finalizar.
-  - Com ela, o Finalizar nunca precisa escrever hífen na quebra de página.
+- **Palavra separada na última linha da página:** a paginação corta como o BF (02/12: o Braúna e o BF têm de perceber a mesma quebra). Onde o BF deixaria hífen na última linha, o Braúna grava no texto uma quebra forçada antes da palavra (quebras.js, ver AUTO-17 em regras-braille-tinta.md), e o Finalizar grava essas quebras antes de gravar os `<P>`.
+  - Até 02/12 isto era uma regra silenciosa da paginação, que o BF não seguia: o livro aberto no BF quebrava diferente.
+  - Quebra que não pôde ser forçada fica automática no Finalizar (não há `<P>` no meio de uma palavra separada).
 - **Botão "Remover quebras de página":** apaga todas as linhas `<P>` do texto, sem distinguir as inseridas pela pessoa das gravadas pelo Finalizar.
   - As linhas partidas pelo Finalizar continuam partidas. Isso não muda o braille, porque a continuação na coluna 1 se junta ao parágrafo.
   - Os dois espaços acrescentados dentro do recuo podem ficar. No recuo, toda linha depois da primeira já começa com dois espaços, então eles não abrem parágrafo.
@@ -174,6 +174,6 @@ A tinta gerada foi comparada linha a linha com o .docx revisado pela produção,
 - **Editar:** desfazer, recortar, copiar, colar, localizar, substituir, selecionar tudo, os trechos sem ajuste e com recuo, centrar, minúscula/MAIÚSCULA, MAIÚSCULA/minúscula, Texto para Tabela (a refazer) e o submenu **Inserir**: símbolos especiais, página em tinta, anotação, delimitador informático, parênteses auxiliares (?*), nota de transcrição, peça orientação, quadrinhos, separador de textos e variante tipográfica.
 - **Configurar:** inclui a **Codificação** (braille unificado ou antigo), que saiu da barra.
 - **Revisão:** o verificador ortográfico e o dicionário (a repensar).
-- **Ajuda:** a tabela de caracteres (a refazer), além de atualização, manual e sobre.
+- **Ajuda:** Tabela de caracteres, Consultar grafias e Sobre o Braúna (02/12: saíram os itens de atualização). Consultar grafias é uma janela não modal com as 6 grafias (NT, GBP, CMU, Química, Informática e Tabela de Símbolos) e busca por tópico, sem acento. Os dados ficam em `grafias_dados.js`, gerado por `node gerar_grafias.mjs` a partir dos JSON em `D:\teste braúna\grafias`; os pontos que o levantamento achou errados nos JSON aparecem marcados “conferir”.
 - **Barra de ferramentas (uma linha só):** centralizar e alinhar à esquerda, B e I, e os códigos `<P>`, R±, F±, S± e I±.
 - **Saíram:** o menu Gráficos inteiro; de Utilitários, alto-relevo, macro-processador, retoques em braille, conversões DOS/Windows, eliminar formatações e folhear anotações. Os comandos de gráfico que já estão num texto (`<G ...>`) continuam sendo lidos pela paginação.

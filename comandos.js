@@ -84,7 +84,7 @@ function classificar(linha) {
     return COMENTARIO;
   }
   if (op === "R") {
-    if (par === "+>") return { tipo: "recuo", ligado: true, fecha: true, rotulo: "recuo de dois" };
+    if (par === "+>") return { tipo: "recuo", ligado: true, fecha: true, rotulo: "recuo" };
     if (par === "->") return { tipo: "recuo", ligado: false, fecha: true, rotulo: "sem recuo" };
     return { ...COMENTARIO, fecha: true };
   }
@@ -189,7 +189,7 @@ function resumo(info) {
   if (info.numera) partes.push(`número desde ${info.numeroInicial ?? 1}`);
   if (info.romano) partes.push("numeração romana");
   if (info.paginaTinta) partes.push(`página em tinta ${info.paginaTinta}`);
-  if (info.recuo) partes.push("recuo de dois");
+  if (info.recuo) partes.push("recuo");
   if (info.ajuste === false) partes.push("sem auto-ajuste");
   if (info.ingles) partes.push("maiúsculas inglesas");
   if (info.margem) partes.push(`margem ${info.margem}`);

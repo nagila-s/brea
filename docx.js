@@ -3,7 +3,7 @@
 // entrelinha fixos no próprio arquivo. Também lê de volta o .docx que gravou, para conferir
 // que cada página e cada linha do arquivo batem com o braille.
 
-import { ESTILO, LARGURA_CELA, LARGURA_CELA_VAZIA, larguraNaVerdana, temNaFonte } from "./tinta.js?edicao=19";
+import { ESTILO, LARGURA_CELA, LARGURA_CELA_VAZIA, larguraNaVerdana, temNaFonte } from "./tinta.js?edicao=22";
 
 const TWIPS_POR_CM = 1440 / 2.54;
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

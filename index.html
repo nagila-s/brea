@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Braúna</title>
   <link rel="icon" type="image/svg+xml" href="marca.svg">
-  <link rel="stylesheet" href="estilo.css?edicao=60">
+  <link rel="stylesheet" href="estilo.css?edicao=64">
 </head>
 <body>
   <header class="janela">
@@ -21,11 +21,13 @@
           <button type="button" data-acao="abrir">Abrir</button>
           <button type="button" data-acao="salvar">Salvar</button>
           <button type="button" data-acao="salvar-como">Salvar Como</button>
+          <button type="button" data-acao="salvar-todas">Salvar todas as partes</button>
           <hr>
           <button type="button" data-acao="finalizar">Finalizar (gravar quebras de página)</button>
           <button type="button" data-acao="remover-quebras">Remover quebras de página</button>
           <hr>
           <button type="button" data-acao="tinta-word">Gerar versão tinta</button>
+          <button type="button" data-acao="tinta-todas">Gerar versão tinta de todas as partes</button>
         </div>
       </div>
       <div class="menu-item">
@@ -42,7 +44,7 @@
           <hr>
           <button type="button" data-acao="selecionar">Selecionar Tudo</button>
           <button type="button" data-acao="ajuste-codigo">Não Ajustar este trecho</button>
-          <button type="button" data-acao="recuo-codigo">Recuo de 2</button>
+          <button type="button" data-acao="recuo-codigo">Recuo</button>
           <button type="button" data-acao="centrar">Centrar linhas</button>
           <hr>
           <button type="button" data-acao="minuscula">minúscula/MAIÚSCULA</button>
@@ -106,32 +108,21 @@
         <button type="button" aria-expanded="false">Revisão</button>
         <div class="submenu" hidden>
           <button type="button" data-acao="revisar-livro">Revisar o livro</button>
+          <button type="button" data-acao="mencoes">Menções de página</button>
+          <hr>
+          <button type="button" data-acao="gravar-quebras">Gravar quebras forçadas</button>
+          <button type="button" data-acao="ligar-sumario">Ligar sumário aos títulos</button>
           <hr>
           <button type="button" data-acao="ortografia-config">Verificador ortográfico</button>
-          <hr>
-          <button type="button" data-acao="carregar-dic">Carregar dicionário</button>
-          <button type="button" data-acao="liberar-dic">Liberar dicionário</button>
-          <button type="button" data-acao="procurar-erro">Procurar palavra errada</button>
-          <button type="button" data-acao="alternativas">Outras alternativas</button>
-          <div class="menu-item">
-            <button type="button" aria-expanded="false">Manutenção no dicionário</button>
-            <div class="submenu" hidden>
-              <button type="button" data-acao="acrescentar">Acrescentar palavra</button>
-              <button type="button" data-acao="inibir">Inibir palavra</button>
-            </div>
-          </div>
         </div>
       </div>
       <div class="menu-item">
         <button type="button" aria-expanded="false">Ajuda</button>
         <div class="submenu" hidden>
           <button type="button" data-acao="tabela">Tabela de caracteres</button>
+          <button type="button" data-acao="grafias">Consultar grafias</button>
           <hr>
-          <button type="button" data-acao="procurar-atualizacao">Procurar atualização...</button>
-          <button type="button" data-acao="instalar-atualizacao">Instala atualização pendente</button>
-          <button type="button" data-acao="atualizacao-auto">Atualizações automáticas</button>
-          <hr>
-          <button type="button" data-acao="sobre">Sobre o programa</button>
+          <button type="button" data-acao="sobre">Sobre o Braúna</button>
         </div>
       </div>
     </nav>
@@ -144,7 +135,7 @@
       <button type="button" class="icone icone-italico" data-acao="italico" title="Itálico (grifo *). Com o negrito, vira o grifo duplo $*" aria-label="Itálico">I</button>
       <span class="separa"></span>
       <button type="button" data-acao="pagina" title="Quebra de página">&lt;P&gt;</button>
-      <button type="button" data-acao="recuo-codigo" title="Trecho com recuo de 2">R±</button>
+      <button type="button" data-acao="recuo-codigo" title="Trecho com recuo">R±</button>
       <button type="button" data-acao="ajuste-codigo" title="Inibe ajuste de trecho">F±</button>
       <button type="button" data-acao="silabas-codigo" title="Separação de sílabas no trecho">S±</button>
       <button type="button" data-acao="ingles-codigo" title="Maiúsculas inglesas no trecho">I±</button>
@@ -159,7 +150,17 @@
   <div class="miolo">
     <textarea id="texto" class="editor" spellcheck="false" wrap="off" aria-label="Texto digitado"></textarea>
     <section class="painel" aria-label="Tinta e braille">
+      <div id="abas" class="abas" role="tablist" aria-label="Partes do livro" hidden></div>
       <div id="painel-titulo" class="painel-titulo">Braille</div>
+      <div id="aviso-partes" class="aviso-paginas" role="status" hidden>
+        <span class="texto-aviso"></span>
+        <button type="button" id="aviso-partes-fechar" aria-label="Fechar o aviso" title="Fechar o aviso">×</button>
+      </div>
+      <div id="aviso-correcoes" class="aviso-paginas" role="status" hidden>
+        <span class="texto-aviso"></span>
+        <button type="button" id="aviso-correcoes-ver">Ver na revisão</button>
+        <button type="button" id="aviso-correcoes-fechar" aria-label="Fechar o aviso" title="Fechar o aviso">×</button>
+      </div>
       <div id="aviso-paginas" class="aviso-paginas" role="status" hidden>
         <span class="texto-aviso"></span>
         <button type="button" id="aviso-paginas-ver">Ver</button>
@@ -185,9 +186,10 @@
     <span id="st-car"> </span>
     <span id="st-doc">sem título</span>
     <span id="st-revisor"></span>
+    <button type="button" id="st-revisao" class="st-revisao" hidden></button>
   </footer>
 
-  <input id="arquivo" type="file" accept=".txt,text/plain" hidden>
+  <input id="arquivo" type="file" accept=".txt,text/plain" multiple hidden>
   <input id="arquivo-config" type="file" accept=".json,application/json" hidden>
 
   <dialog id="config">
@@ -323,6 +325,42 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?edicao=88"></script>
+  <dialog id="mencoes" aria-labelledby="mencoes-titulo">
+    <h2 id="mencoes-titulo">Menções de página</h2>
+    <p id="mencoes-resumo"></p>
+    <ol id="mencoes-lista"></ol>
+    <div class="acoes-dialogo">
+      <button type="button" id="mencoes-atualizar">Procurar de novo</button>
+      <button type="button" id="mencoes-fechar">Fechar</button>
+    </div>
+  </dialog>
+
+  <dialog id="grafias" aria-labelledby="grafias-titulo">
+    <h2 id="grafias-titulo">Consultar grafias</h2>
+    <div class="grafias-busca">
+      <input type="search" id="grafias-busca" placeholder="Tópico: parênteses, maiúscula, fração, seta..." aria-label="Procurar um tópico nas grafias">
+      <select id="grafias-qual" aria-label="Grafia">
+        <option value="">Todas as grafias</option>
+      </select>
+    </div>
+    <p id="grafias-sobre"></p>
+    <p id="grafias-resumo" aria-live="polite"></p>
+    <div id="grafias-lista"></div>
+    <div class="acoes-dialogo">
+      <button type="button" id="grafias-fechar">Fechar</button>
+    </div>
+  </dialog>
+
+  <dialog id="sobre" aria-labelledby="sobre-titulo">
+    <h2 id="sobre-titulo">Braúna</h2>
+    <p>Editor braille aberto a todos.</p>
+    <p>Produzido por Nágila Seidenstucker e Camila Kawamura.</p>
+    <p>© 2026 Fundação Dorina Nowill para Cegos. Todos os direitos reservados.</p>
+    <div class="acoes-dialogo">
+      <button type="button" id="sobre-fechar">Fechar</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js?edicao=93"></script>
 </body>
 </html>

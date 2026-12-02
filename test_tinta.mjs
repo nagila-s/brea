@@ -3,6 +3,7 @@ import { formatar } from "./pagina.js";
 import { montarFaixas } from "./faixas.js";
 import { ESTILO, montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=1";
 import { conferirDocx, gerarDocx, lerDocx } from "./docx.js?edicao=1";
+import { forcarQuebras } from "./quebras.js";
 
 const opcoes = {
   codigo: "unificado",
@@ -268,12 +269,13 @@ const semTitulo = (linhas) => ["<T->", ...linhas];
 }
 
 // 6g. Nunca uma letra só antes do hífen ("I-magem", "(a-zul", com o sinal de maiúscula, o grifo
-// ou o parêntese antes dela) nem depois dele ("Schoo-/l."). Apareciam em 135 livros do acervo.
+// ou o parêntese antes dela) nem depois dele ("Schoo-/l."). O BF corta assim; o texto corrigido
+// pelas quebras forçadas (quebras.js) não.
 {
   const cortes = [];
   for (let n = 0; n < 34; n += 1) {
     for (const palavra of ["Imagem", "Itália", "Existe", "*Imagem*", "Ela", "abacaxi", "(Imagem", "(azul)", "School."]) {
-      const tinta = montarTinta(semTitulo([`${"x".repeat(n)} ${palavra} fim de linha aqui mesmo agora`]), opcoes);
+      const tinta = montarTinta(forcarQuebras(semTitulo([`${"x".repeat(n)} ${palavra} fim de linha aqui mesmo agora`]), opcoes).linhas, opcoes);
       const textos = linhasDe(tinta).map((linha) => linha.texto);
       textos.forEach((texto, indice) => {
         if (/(^|[\s("*])\p{L}-$/u.test(texto)) cortes.push(texto);

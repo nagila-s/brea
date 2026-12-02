@@ -1,5 +1,5 @@
 import { caractereMeta, traduzir, unicodeDaCela } from "./motor.js?edicao=28";
-import { aplicar, classificar } from "./comandos.js?edicao=29";
+import { aplicar, classificar } from "./comandos.js?edicao=30";
 
 // Estado das aspas e do parêntese no começo do documento. Ele passa de uma linha para a outra
 // no documento inteiro: um ")" numa linha cujo "(" ficou na linha de cima não é o
@@ -216,6 +216,10 @@ function letrasDepoisDoCorte(ler, ebx) {
   return letras;
 }
 
+// Corta exatamente como o BF corta: o Braúna tem de "perceber" a mesma quebra automática que o
+// BF, porque o livro ainda será aberto no BF. Onde o corte do BF fere uma regra da equipe (uma
+// letra sozinha, A9; hífen na última linha da página, A8), a correção não é feita aqui, em
+// silêncio: é uma quebra gravada no texto (quebras.js), que o BF também obedece.
 function partirImpresso(celas, largura, separar) {
   const ler = (posicao) => (posicao >= 1 && posicao <= celas.length ? byteTexto(celas[posicao - 1]) : 0);
   const semHifen = (cabeca, cauda) => ({ cabeca, cauda, hifen: false });
@@ -229,11 +233,14 @@ function partirImpresso(celas, largura, separar) {
   }
 
   let ebx = ler(largura) === 0x20 ? largura + 1 : largura;
+  // O hífen que já estava no fim da linha do texto: quebra ali, sem hífen novo.
+  const livre = (posicao) => Boolean(celas[posicao - 1]?.aposHifen);
   if (ler(largura) !== 0x20) {
     while (ebx > 10 && ler(ebx - 1) !== 0x20) {
-      // Nunca deixa uma letra só na linha de cima ("I-magem", "(a-zul") nem na de baixo
-      // ("Schoo-l."): sinais e pontuação em volta não contam como letra (decisão da equipe, A9).
-      if (!separar || ler(ebx - 2) === 0x20 || letrasAntesDoCorte(ler, ebx) < 2 || letrasDepoisDoCorte(ler, ebx) < 2 || !pontoDeHifen(ler, ebx)) {
+      if (livre(ebx)) {
+        return { cabeca: celas.slice(0, ebx - 1), cauda: celas.slice(ebx - 1), hifen: false };
+      }
+      if (!separar || ler(ebx - 2) === 0x20 || !pontoDeHifen(ler, ebx)) {
         ebx -= 1;
         continue;
       }
@@ -294,9 +301,13 @@ function celasDasPartes(partes, opcoes, cache, estado = ESTADO_INICIAL) {
     }
     const mapa = parte.fazMapa?.();
     const traduzida = traduzirLinhaDoTexto(parte.texto, { ...opcoes, ingles: Boolean(parte.ingles) }, cache, estado);
-    for (const cela of traduzida.celas) {
-      celas.push(comFonte({ ...cela, ...extra }, parte, mapa));
-    }
+    traduzida.celas.forEach((cela, indice) => {
+      const nova = comFonte({ ...cela, ...extra }, parte, mapa);
+      // Depois do hífen que terminava a linha do texto ("(1943-" / "-2001)", "producao-de-" /
+      // "alimentos"), a linha braille pode quebrar sem hífen novo, como no BF (partirImpresso).
+      if (partida && indice === 0) nova.aposHifen = true;
+      celas.push(nova);
+    });
     estado = traduzida.saida;
     anterior = parte.texto;
   }
@@ -312,9 +323,7 @@ function separaNoCorte(celas, util) {
 
 // Cada linha leva a página em tinta do momento em que é gravada: a cortada, a da
 // linha do texto que fez o buffer passar da largura; a sobra, a do fechamento do parágrafo.
-// `inteiras`: números das linhas do parágrafo que não podem terminar com palavra separada
-// (a última linha de uma página; ver formatar).
-function encaixar(partes, util, recuo, opcoes, cache, tintaFinal, inteiras = [], estado = ESTADO_INICIAL) {
+function encaixar(partes, util, recuo, opcoes, cache, tintaFinal, estado = ESTADO_INICIAL) {
   const linhas = [];
   const traduzidas = celasDasPartes(partes, opcoes, cache, estado);
   linhas.saida = traduzidas.estado;
@@ -330,8 +339,7 @@ function encaixar(partes, util, recuo, opcoes, cache, tintaFinal, inteiras = [],
       linhas.push({ celas: atual, origem: origemDe(atual, reserva), tinta: tintaFinal });
       break;
     }
-    const separar = !inteiras.includes(linhas.length) && separaNoCorte(atual, util);
-    const corte = partirImpresso(atual, util, separar);
+    const corte = partirImpresso(atual, util, separaNoCorte(atual, util));
     const tintaDoCorte = (atual[util] ?? atual[atual.length - 1])?.tinta ?? tintaFinal;
     const cabeca = corte.cabeca.slice();
     if (corte.hifen && hifen) cabeca.push({ ...hifen, cortada: true });
@@ -348,10 +356,6 @@ function encaixar(partes, util, recuo, opcoes, cache, tintaFinal, inteiras = [],
     if (!pendente.length) break;
   }
   return linhas;
-}
-
-function terminaSeparada(item) {
-  return Boolean(item.celas[item.celas.length - 1]?.cortada);
 }
 
 function centrar(celas, util) {
@@ -513,9 +517,9 @@ function esquecerParagrafos() {
 }
 let passagem = 0;
 
-function chaveDoParagrafo(seg, partes, util, linhas, inteiras, estado) {
+function chaveDoParagrafo(seg, partes, util, linhas, estado) {
   const base = partes[0].origem;
-  let chave = `${chaveDoEstado(estado)}|${seg.tipo}|${util}|${inteiras.join(",")}|${seg.tipo === "fluxo" && seg.recuo ? 1 : 0}|${seg.centro ? 1 : 0}|${seg.colunas}|${seg.margem}|${seg.paginaTinta}`;
+  let chave = `${chaveDoEstado(estado)}|${seg.tipo}|${util}|${seg.tipo === "fluxo" && seg.recuo ? 1 : 0}|${seg.centro ? 1 : 0}|${seg.colunas}|${seg.margem}|${seg.paginaTinta}`;
   for (const parte of partes) {
     const original = linhas[parte.origem];
     chave += `\u0001${parte.origem - base}\u0002${parte.ingles ? 1 : 0}${parte.silabas === false ? 0 : 1}\u0002${parte.tinta}\u0002${original}`;
@@ -559,13 +563,13 @@ function copiarParagrafo(versao) {
 }
 
 // Devolve as linhas do parágrafo; `itens.saida` é o estado das aspas e do parêntese no fim dele.
-function linhasDoParagrafo(seg, partes, util, margem, opcoes, cache, linhas, inteiras = [], estado = ESTADO_INICIAL) {
+function linhasDoParagrafo(seg, partes, util, margem, opcoes, cache, linhas, estado = ESTADO_INICIAL) {
   let memoria = PARAGRAFOS.get(cache);
   if (!memoria || memoria.total > 40000) {
     memoria = { mapa: new Map(), total: 0 };
     PARAGRAFOS.set(cache, memoria);
   }
-  const chave = chaveDoParagrafo(seg, partes, util, linhas, inteiras, estado);
+  const chave = chaveDoParagrafo(seg, partes, util, linhas, estado);
   const base = partes[0].origem;
   // Por chave, uma versão para cada posição (dois parágrafos iguais não brigam pela mesma).
   let versoes = memoria.mapa.get(chave);
@@ -587,7 +591,7 @@ function linhasDoParagrafo(seg, partes, util, margem, opcoes, cache, linhas, int
   }
   versoes = new Map();
   memoria.mapa.set(chave, versoes);
-  const produzidas = encaixar(partes, util, seg.tipo === "fluxo" && seg.recuo, opcoes, cache, seg.paginaTinta, inteiras, estado);
+  const produzidas = encaixar(partes, util, seg.tipo === "fluxo" && seg.recuo, opcoes, cache, seg.paginaTinta, estado);
   const itens = produzidas.map((linha) => {
     const miolo = seg.centro ? centrar(linha.celas, util) : linha.celas;
     const item = { tipo: "celas", celas: [...margem, ...miolo].slice(0, seg.colunas), origem: linha.origem, tinta: linha.tinta, conta: true };
@@ -602,152 +606,184 @@ function linhasDoParagrafo(seg, partes, util, margem, opcoes, cache, linhas, int
   return itens;
 }
 
+// Cortes do BF que ferem as regras da equipe, em ordem no livro:
+// - A9, uma letra só antes do hífen ("a-/mor", "{U-/nidade") ou depois dele ("Schoo-/l.");
+// - A8, hífen na última linha da página (a palavra continua na página seguinte).
+// Para cada um, `palavra` é onde a palavra cortada começa no texto (linha e coluna): é ali que
+// quebras.js grava a quebra forçada. Palavra que ocupa a linha toda (URL comprida, corte forçado
+// na margem) não tem como descer inteira e fica de fora.
+function quebrasRuins(estrutura) {
+  const linhasDoCorpo = [];
+  estrutura.forEach((pagina, numeroDaPagina) => {
+    const corpo = pagina.corpo.filter((item) => item.tipo === "celas");
+    corpo.forEach((item, posicao) => linhasDoCorpo.push({ item, pagina: numeroDaPagina, ultima: posicao === corpo.length - 1 }));
+  });
+  const ruins = [];
+  linhasDoCorpo.forEach(({ item, pagina, ultima }, indice) => {
+    const celas = item.celas;
+    if (!celas.at(-1)?.cortada) return;
+    const seguinte = linhasDoCorpo[indice + 1]?.item.celas || [];
+    const ler = (lista) => (posicao) => (posicao >= 1 && posicao <= lista.length ? byteTexto(lista[posicao - 1]) : 0);
+    const antes = letrasAntesDoCorte(ler(celas), celas.length);
+    // Na linha de baixo, a palavra começa depois da margem e dos espaços do recuo.
+    let comeco = 0;
+    while (comeco < seguinte.length && (!seguinte[comeco].fonte || byteTexto(seguinte[comeco]) === 0x20)) comeco += 1;
+    const depois = letrasDepoisDoCorte(ler(seguinte), comeco + 1);
+    const regra = antes < 2 || depois < 2 ? "A9" : ultima ? "A8" : null;
+    if (!regra) return;
+    // Início da palavra: a cela depois do último espaço antes do hífen.
+    let inicio = celas.length - 2;
+    while (inicio >= 0 && byteTexto(celas[inicio]) !== 0x20) inicio -= 1;
+    const daPalavra = celas.slice(inicio + 1, -1).filter((cela) => cela.fonte);
+    if (inicio < 0 || !daPalavra.length || !celas.slice(0, inicio).some((cela) => cela.fonte)) return;
+    const primeira = daPalavra[0].fonte;
+    const coluna = Math.min(...daPalavra.filter((cela) => cela.fonte.linha === primeira.linha).map((cela) => cela.fonte.de));
+    ruins.push({ regra, pagina, palavra: { linha: primeira.linha, coluna }, linhaBraille: item.origem });
+  });
+  return ruins;
+}
+
 function formatar(linhas, opcoes, tinta, { semVista = false } = {}) {
   const cache = cacheDaTraducao(opcoes);
-  passagem += 1;
   const avisos = [];
   const segmentos = montarSegmentos(linhas, opcoes, avisos);
-  const paginas = [];
-  let atual = null;
   let proximoNumero = null;
-  let reinicioPendente = null;
-  // Número que a próxima página gravada recebe, se não houver <T+n>/<T*n> nela.
-  let contador = 1;
-  let estadoDoTexto = ESTADO_INICIAL;
 
   // Com interponto, o verso (página par) não tem linha de cabeçalho: o texto usa todas as
   // linhas ("as páginas ímpares apresentam duas numerações").
   const comCabecalho = (pagina, numero) => pagina.titula && !(pagina.interponto && numero % 2 === 0);
 
-  function fecha() {
-    if (!atual) return;
-    if (!atual.corpo.length && paginas.length && !atual.manter) {
+  function paginar() {
+    passagem += 1;
+    const paginas = [];
+    let atual = null;
+    let reinicioPendente = null;
+    // Número que a próxima página gravada recebe, se não houver <T+n>/<T*n> nela.
+    let contador = 1;
+    let estadoDoTexto = ESTADO_INICIAL;
+
+    function fecha() {
+      if (!atual) return;
+      if (!atual.corpo.length && paginas.length && !atual.manter) {
+        atual = null;
+        return;
+      }
+      paginas.push(atual);
+      contador = (atual.reinicio ?? contador) + 1;
       atual = null;
-      return;
     }
-    paginas.push(atual);
-    contador = (atual.reinicio ?? contador) + 1;
-    atual = null;
-  }
 
-  // O cabeçalho sai quando a primeira linha da página é gravada, com a página em
-  // tinta daquele momento; um <nnn> posterior só aparece na página seguinte.
-  function abre(seg, tinta = seg.paginaTinta, motivo = paginas.length ? "automatica" : "inicio") {
-    if (atual) return;
-    atual = {
-      motivo,
-      quebraLinha: motivo === "forcada" || motivo === "titulo" ? seg.origem : null,
-      colunas: seg.colunas,
-      linhasPagina: seg.linhasPagina,
-      titula: seg.titula,
-      titulo: seg.titulo,
-      numera: seg.numera,
-      numeroInicial: seg.numeroInicial,
-      romano: seg.romano,
-      paginaTinta: tinta,
-      margem: seg.margem,
-      interponto: seg.interponto,
-      origem: seg.origem ?? seg.partes?.[0]?.origem ?? 0,
-      reinicio: reinicioPendente,
-      corpo: [],
-    };
-    reinicioPendente = null;
-  }
-
-  function limite() {
-    // Sem título (<T->) não há linha de cabeçalho, nem para a página em tinta.
-    const faixa = comCabecalho(atual, atual.reinicio ?? contador);
-    return Math.max(1, faixa ? atual.linhasPagina - 1 : atual.linhasPagina);
-  }
-
-  // A próxima linha emitida cairá na última posição da página? (mesma conta de emite)
-  function ultimaDaPagina(seg) {
-    const novaPagina = !atual || seg.colunas !== atual.colunas || seg.linhasPagina !== atual.linhasPagina || atual.corpo.length >= limite();
-    const proxima = atual ? (atual.reinicio ?? contador) + 1 : (reinicioPendente ?? contador);
-    const teto = novaPagina ? Math.max(1, comCabecalho(seg, proxima) ? seg.linhasPagina - 1 : seg.linhasPagina) : limite();
-    const posicao = novaPagina ? 0 : atual.corpo.length;
-    return posicao === teto - 1;
-  }
-
-  function emite(item, seg) {
-    const tintaDaLinha = item.tinta !== undefined ? item.tinta : seg.paginaTinta;
-    if (!atual) abre(seg, tintaDaLinha);
-    else if (seg.colunas !== atual.colunas || seg.linhasPagina !== atual.linhasPagina) {
-      fecha();
-      abre(seg, tintaDaLinha, "medida");
+    // O cabeçalho sai quando a primeira linha da página é gravada, com a página em
+    // tinta daquele momento; um <nnn> posterior só aparece na página seguinte.
+    function abre(seg, tinta = seg.paginaTinta, motivo = paginas.length ? "automatica" : "inicio") {
+      if (atual) return;
+      atual = {
+        motivo,
+        quebraLinha: motivo === "forcada" || motivo === "titulo" ? seg.origem : null,
+        colunas: seg.colunas,
+        linhasPagina: seg.linhasPagina,
+        titula: seg.titula,
+        titulo: seg.titulo,
+        numera: seg.numera,
+        numeroInicial: seg.numeroInicial,
+        romano: seg.romano,
+        paginaTinta: tinta,
+        margem: seg.margem,
+        interponto: seg.interponto,
+        origem: seg.origem ?? seg.partes?.[0]?.origem ?? 0,
+        reinicio: reinicioPendente,
+        corpo: [],
+      };
+      reinicioPendente = null;
     }
-    if (item.branco && atual.corpo.length === 0 && (atual.titula || atual.paginaTinta) && opcoes.tiraBrancas !== false) return;
-    if (atual.corpo.length >= limite()) {
-      // A página nova começa na linha do texto que a abriu (cabeçalho e separador apontam para ela).
-      fecha();
-      abre({ ...seg, origem: item.origem }, tintaDaLinha);
-    }
-    atual.corpo.push(item);
-    if (atual.origem == null) atual.origem = item.origem;
-  }
 
-  for (const seg of segmentos) {
-    if (seg.tipo === "quebra") {
-      if (seg.reinicia != null) {
-        // <T+n>/<T*n> sempre reinicia a contagem em n. Na primeira página ainda
-        // vazia só acerta o número; fora disso fecha a página e grava já o cabeçalho da nova.
-        const primeiraVazia = !paginas.length && (!atual || !atual.corpo.length);
-        if (primeiraVazia) {
-          if (atual) atual.reinicio = seg.reinicia;
-          else reinicioPendente = seg.reinicia;
+    function limite() {
+      // Sem título (<T->) não há linha de cabeçalho, nem para a página em tinta.
+      const faixa = comCabecalho(atual, atual.reinicio ?? contador);
+      return Math.max(1, faixa ? atual.linhasPagina - 1 : atual.linhasPagina);
+    }
+
+    function emite(item, seg) {
+      const tintaDaLinha = item.tinta !== undefined ? item.tinta : seg.paginaTinta;
+      if (!atual) abre(seg, tintaDaLinha);
+      else if (seg.colunas !== atual.colunas || seg.linhasPagina !== atual.linhasPagina) {
+        fecha();
+        abre(seg, tintaDaLinha, "medida");
+      }
+      if (item.branco && atual.corpo.length === 0 && (atual.titula || atual.paginaTinta) && opcoes.tiraBrancas !== false) return;
+      if (atual.corpo.length >= limite()) {
+        // A página nova começa na linha do texto que a abriu (cabeçalho e separador apontam para ela).
+        fecha();
+        abre({ ...seg, origem: item.origem }, tintaDaLinha);
+      }
+      atual.corpo.push(item);
+      if (atual.origem == null) atual.origem = item.origem;
+    }
+
+    for (const seg of segmentos) {
+      if (seg.tipo === "quebra") {
+        if (seg.reinicia != null) {
+          // <T+n>/<T*n> sempre reinicia a contagem em n. Na primeira página ainda
+          // vazia só acerta o número; fora disso fecha a página e grava já o cabeçalho da nova.
+          const primeiraVazia = !paginas.length && (!atual || !atual.corpo.length);
+          if (primeiraVazia) {
+            if (atual) atual.reinicio = seg.reinicia;
+            else reinicioPendente = seg.reinicia;
+            continue;
+          }
+          fecha();
+          abre(seg, seg.paginaTinta, "titulo");
+          atual.manter = true;
+          atual.reinicio = seg.reinicia;
+          continue;
+        }
+        if (seg.forcada) {
+          // Grava o cabeçalho pendente, fecha a página e já grava o cabeçalho da
+          // seguinte. Página sem nada continua existindo e numerada, inclusive a última.
+          if (!atual) abre(seg);
+          atual.manter = true;
+          fecha();
+          abre(seg, seg.paginaTinta, "forcada");
+          atual.manter = true;
           continue;
         }
         fecha();
-        abre(seg, seg.paginaTinta, "titulo");
-        atual.manter = true;
-        atual.reinicio = seg.reinicia;
         continue;
       }
-      if (seg.forcada) {
-        // Grava o cabeçalho pendente, fecha a página e já grava o cabeçalho da
-        // seguinte. Página sem nada continua existindo e numerada, inclusive a última.
-        if (!atual) abre(seg);
-        atual.manter = true;
-        fecha();
-        abre(seg, seg.paginaTinta, "forcada");
-        atual.manter = true;
+      if (seg.tipo === "nota") {
+        if (!atual) abre(seg.colunas ? seg : { ...documento(), origem: seg.origem });
+        atual.corpo.push({ tipo: "nota", texto: seg.texto, origem: seg.origem, nao: seg.nao, conta: false });
+          continue;
+      }
+      const margem = margemDe(seg.margem, opcoes, cache);
+      const util = Math.max(4, seg.colunas - margem.length);
+      if (seg.tipo === "branco") {
+        emite({ tipo: "celas", celas: [...margem], origem: seg.origem, vazia: true, conta: true }, seg);
         continue;
       }
-      fecha();
-      continue;
+      const partes = seg.tipo === "fluxo"
+        ? seg.partes
+        : [{ texto: seg.texto, fazMapa: seg.fazMapa, origem: seg.origem, ingles: seg.ingles, silabas: seg.silabas, tinta: seg.paginaTinta }];
+      const itens = linhasDoParagrafo(seg, partes, util, margem, opcoes, cache, linhas, estadoDoTexto);
+      for (const item of itens) emite(item, seg);
+      estadoDoTexto = itens.saida ?? estadoDoTexto;
     }
-    if (seg.tipo === "nota") {
-      if (!atual) abre(seg.colunas ? seg : { ...documento(), origem: seg.origem });
-      atual.corpo.push({ tipo: "nota", texto: seg.texto, origem: seg.origem, nao: seg.nao, conta: false });
-      continue;
+    fecha();
+    // Linhas em branco no fim do arquivo que já não cabem na última página não abrem página nova
+    // (o BF não abre: a parte terminava com a página cheia e uma linha vazia, e o Braúna contava
+    // uma página a mais, que empurrava o <t+N> da parte seguinte). A página forçada por <P> fica.
+    while (paginas.length > 1) {
+      const ultima = paginas[paginas.length - 1];
+      if (ultima.motivo !== "automatica" || ultima.manter || !ultima.corpo.every((item) => item.vazia)) break;
+      paginas.pop();
     }
-    const margem = margemDe(seg.margem, opcoes, cache);
-    const util = Math.max(4, seg.colunas - margem.length);
-    if (seg.tipo === "branco") {
-      emite({ tipo: "celas", celas: [...margem], origem: seg.origem, vazia: true, conta: true }, seg);
-      continue;
+    if (!paginas.length) {
+      paginas.push({ ...documento(opcoes), titula: false, origem: 0, corpo: [] });
     }
-    const partes = seg.tipo === "fluxo"
-      ? seg.partes
-      : [{ texto: seg.texto, fazMapa: seg.fazMapa, origem: seg.origem, ingles: seg.ingles, silabas: seg.silabas, tinta: seg.paginaTinta }];
-    // A última linha de uma página não termina com
-    // palavra separada. Se isso aconteceria, o parágrafo é recortado dali em diante sem
-    // separar sílabas naquela linha, e a palavra inteira vai para a página seguinte.
-    let inteiras = [];
-    let itens = linhasDoParagrafo(seg, partes, util, margem, opcoes, cache, linhas, inteiras, estadoDoTexto);
-    for (let indice = 0; indice < itens.length; indice += 1) {
-      if (indice < itens.length - 1 && terminaSeparada(itens[indice]) && ultimaDaPagina(seg)) {
-        inteiras = [...inteiras, indice];
-        itens = linhasDoParagrafo(seg, partes, util, margem, opcoes, cache, linhas, inteiras, estadoDoTexto);
-      }
-      emite(itens[indice], seg);
-    }
-    estadoDoTexto = itens.saida ?? estadoDoTexto;
+    return paginas;
   }
-  fecha();
-  if (!paginas.length) {
-    paginas.push({ ...documento(opcoes), titula: false, origem: 0, corpo: [] });
-  }
+
+  const paginas = paginar();
 
   const vista = [];
   const estrutura = [];
@@ -821,4 +857,4 @@ function formatar(linhas, opcoes, tinta, { semVista = false } = {}) {
   };
 }
 
-export { esquecerParagrafos, formatar, paraRomano };
+export { esquecerParagrafos, formatar, paraRomano, quebrasRuins };

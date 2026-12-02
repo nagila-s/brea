@@ -263,4 +263,19 @@ if (fixaComBranco.length !== 3 || fixaComBranco[1].trim() !== "") throw new Erro
   if (!/^_ .?[Ee]m entrevista/.test(barra[0])) throw new Error(`margem "| ": ${JSON.stringify(barra)}`);
 }
 
+// Linhas em branco no fim do arquivo não abrem uma página a mais (o BF não conta essa página).
+{
+  const paginas = (linhas) => formatar(linhas, { ...opcoes, colunasPadrao: 10, linhasPadrao: 4 }, false).paginas;
+  if (paginas([" a", " b", " c", "", "", "", "", ""]) !== paginas([" a", " b", " c"])) throw new Error("brancos no fim abriram página");
+}
+
+// Linha do texto que termina em "-" (palavra composta partida na fonte): o ponto depois do
+// hífen é uma quebra livre, como no BF. Antes, a palavra era silabada de novo ("guar-/da-chuva").
+{
+  const tintaDe = (linhas, colunas) => formatar(linhas, { ...opcoes, colunasPadrao: colunas, linhasPadrao: 8 }, true).linhas
+    .filter((linha) => linha.tipo === "tinta" && !linha.cabecalho).map((linha) => linha.texto);
+  const composta = tintaDe(["vamos ao guarda-", "chuva novo"], 18);
+  if (composta.join("|") !== "vamos ao guarda-|chuva novo") throw new Error(`quebra depois do hífen: ${JSON.stringify(composta)}`);
+}
+
 console.log("ok", junto[0], silabas.join(" / "), paragrafo[0], faixa);

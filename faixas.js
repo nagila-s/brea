@@ -18,7 +18,7 @@
 //
 // Toda linha do texto aparece em pelo menos uma faixa, para o editor sempre saber onde ela está.
 
-import { aplicar, classificar } from "./comandos.js?edicao=29";
+import { aplicar, classificar } from "./comandos.js?edicao=30";
 import { caractereMeta } from "./motor.js?edicao=28";
 
 // Marcações que valem para um bloco e viram fundo colorido no editor.
@@ -123,14 +123,14 @@ function tintaDoItem(item, linhas, usados) {
   return item.tintaPronta;
 }
 
-// Linha do recuo que começa com dois espaços e letra minúscula: provavelmente o Finalizar
-// partiu ali um parágrafo e o <P> já foi removido. Os dois espaços fecham o parágrafo de cima,
-// então editar acima deixa uma quebra de linha fixa nesse ponto. O editor só avisa.
-function corteNoRecuo(faixa, linhas) {
+// Linha do recuo que começa com dois espaços: quebra manual (a linha começa na margem do
+// recuo, sem abrir item novo; sem os dois espaços ela continuaria a linha de cima). O editor
+// marca a linha, para a quebra não passar despercebida.
+function quebraNoRecuo(faixa, linhas) {
   if (!faixa.marcas.includes("R+")) return false;
   const primeiro = faixa.trechos[0];
   if (!primeiro || primeiro.de !== 0) return false;
-  return /^ {2}[a-zà-ÿ]/.test(linhas[primeiro.linha]);
+  return /^ {2,9}\S/.test(linhas[primeiro.linha]);
 }
 
 function primeiraLinha(faixa) {
@@ -193,7 +193,7 @@ function montarFaixas(linhas, formato, opcoes = {}) {
         pagina: indice,
       };
       if (item.centro) faixa.centro = true;
-      if (corteNoRecuo(faixa, linhas)) faixa.corteRecuo = true;
+      if (quebraNoRecuo(faixa, linhas)) faixa.quebraRecuo = true;
       faixas.push(faixa);
     }
   });

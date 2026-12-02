@@ -1,5 +1,5 @@
-import { classificar } from "./comandos.js?edicao=29";
-import { marcasPorLinha } from "./faixas.js?edicao=37";
+import { classificar } from "./comandos.js?edicao=30";
+import { marcasPorLinha } from "./faixas.js?edicao=39";
 
 // Cursor do editor pareado (etapa 3). O texto puro continua sendo o modelo: o cursor é uma
 // posição nele. Estas funções puras convertem essa posição na faixa e na coluna da tinta onde
@@ -312,7 +312,7 @@ const ehLinhaDeTexto = (linha) => linha != null && linha.trim() !== "" && !(linh
 // uma linha sem espaço no começo continua o parágrafo de cima (o Enter puro não mudava nada na
 // tela); por isso a linha nova começa com espaço:
 //   - texto comum: um espaço. A linha vai para a margem (o braille apaga esse espaço); com um
-//     espaço a mais, vira parágrafo com o recuo de dois.
+//     espaço a mais, vira parágrafo com o recuo.
 //   - dentro do <R+>: dois espaços, alinhada com as outras linhas do recuo; com um espaço a
 //     menos, vira item novo.
 //   - no <F-> (sem auto-ajuste), cada linha é uma linha: só a quebra.

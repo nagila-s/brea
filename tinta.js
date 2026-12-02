@@ -12,8 +12,8 @@
 // o símbolo de tinta pela tabela CODIGOS. O que não dá para decidir com segurança vai para o
 // relatório, com página e linha.
 
-import { formatar } from "./pagina.js?edicao=39";
-import { montarFaixas, marcasPorLinha } from "./faixas.js?edicao=37";
+import { formatar } from "./pagina.js?edicao=42";
+import { montarFaixas, marcasPorLinha } from "./faixas.js?edicao=39";
 import { LARGURAS } from "./verdana.js?edicao=1";
 import { unicodeDaCela } from "./motor.js?edicao=28";
 

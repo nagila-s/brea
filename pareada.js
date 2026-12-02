@@ -4,7 +4,7 @@
 import { unicodeDaCela } from "./motor.js?edicao=28";
 
 const NOMES_MARCAS = {
-  "R+": "R+ recuo de dois",
+  "R+": "R+ recuo",
   "F-": "F- sem auto-ajuste",
   "S-": "S- sem separação de sílabas",
   "I+": "I+ maiúsculas inglesas",
@@ -158,10 +158,9 @@ function linhaDaFaixa(faixa) {
 
   if (faixa.tipo === "cabecalho") linha.title = "cabeçalho da página (não editável)";
   if (faixa.tipo === "comentario") linha.title = "comentário: não vai para o braille";
-  if (faixa.corteRecuo) {
-    linha.classList.add("corte-recuo");
-    const aviso = "Começa com dois espaços dentro do recuo e com minúscula: pode ser um parágrafo partido pelo Finalizar. Editar o texto de cima não junta esta linha a ele.";
-    linha.title = linha.title ? `${linha.title}\n${aviso}` : aviso;
+  if (faixa.quebraRecuo) {
+    linha.classList.add("quebra-recuo");
+    linha.title = linha.title ? `${linha.title}\nQuebra manual dentro do recuo` : "Quebra manual dentro do recuo";
   }
   linha.append(barras, tinta, braille);
   return linha;
@@ -181,7 +180,7 @@ function assinaturaDoBraille(celas) {
 
 function assinatura(faixa) {
   const braille = faixa.braille ? assinaturaDoBraille(faixa.braille) : "";
-  return `${faixa.tipo}|${faixa.corteRecuo ? 1 : 0}|${faixa.forcada ? 1 : 0}|${faixa.motivo ?? ""}|${(faixa.marcas || []).join(",")}|${faixa.tinta ?? ""}|${faixa.estiloChave ?? ""}|${braille}`;
+  return `${faixa.tipo}|${faixa.quebraRecuo ? 1 : 0}|${faixa.forcada ? 1 : 0}|${faixa.motivo ?? ""}|${(faixa.marcas || []).join(",")}|${faixa.tinta ?? ""}|${faixa.estiloChave ?? ""}|${braille}`;
 }
 
 // Janela virtual: o livro pode ter milhares de faixas, mas só as que estão perto da tela

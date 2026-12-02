@@ -1,12 +1,17 @@
 import { tabelas } from "./tabelas.js";
-import { classificar, formatoDoArquivo, preparar, reescreverFormato, resumo } from "./comandos.js?edicao=29";
-import { formatar } from "./pagina.js?edicao=39";
-import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=8";
-import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=37";
-import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=19";
-import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=10";
-import { conferirDocx, gerarDocx } from "./docx.js?edicao=16";
-import { criarJanela } from "./pareada.js?edicao=42";
+import { classificar, formatoDoArquivo, preparar, reescreverFormato, resumo } from "./comandos.js?edicao=30";
+import { formatar } from "./pagina.js?edicao=42";
+import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=11";
+import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=39";
+import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=22";
+import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=14";
+import { conferirDocx, gerarDocx } from "./docx.js?edicao=19";
+import { criarJanela } from "./pareada.js?edicao=44";
+import { linhaDoInicio, numerarPartes, numeroDaParte, ordenarPartes, tituloDaParte, ultimaPagina } from "./partes.js?edicao=1";
+import { forcarQuebras } from "./quebras.js?edicao=1";
+import { acertarSumario, ligarSumario, titulosAncorados } from "./sumario.js?edicao=1";
+import { mencoesDePagina } from "./mencoes.js?edicao=1";
+import { grafias, procurarGrafias } from "./grafias.js?edicao=1";
 import {
   aoDigitarMenor,
   aoEnter,
@@ -23,7 +28,7 @@ import {
   moverLinha,
   posicaoNaFaixa,
   vizinhaEditavel,
-} from "./cursor_pareado.js?edicao=40";
+} from "./cursor_pareado.js?edicao=42";
 import { nomesPontos, traduzir, unicodeDaCela } from "./motor.js?edicao=28";
 import {
   apararFim,
@@ -45,9 +50,6 @@ const estado = {
   persistTimer: 0,
   tituloTimer: 0,
   fonte: 22,
-  dicionario: null,
-  inibidas: new Set(),
-  atualizacaoAuto: false,
 };
 
 function semAcento(texto) {
@@ -56,12 +58,13 @@ function semAcento(texto) {
 
 // O formato declarado nos comentários do começo do arquivo (<*** 28 linhas x 34 caracteres>,
 // <*** com interponto>...) vale sobre a configuração: cada livro traz o seu.
-function formatoDoTexto() {
-  return formatoDoArquivo($("texto").value.slice(0, 4000).split("\n"));
+// `texto`: o de outra parte aberta (abas); sem ele, o do editor.
+function formatoDoTexto(texto = $("texto").value) {
+  return formatoDoArquivo(texto.slice(0, 4000).split("\n"));
 }
 
-function opcoes() {
-  const arquivo = formatoDoTexto();
+function opcoes(texto) {
+  const arquivo = formatoDoTexto(texto);
   const interponto = arquivo.interponto ?? $("interponto").checked;
   return {
     codigo: $("codigo").value,
@@ -186,6 +189,7 @@ function atualizarStatus() {
     }
   }
   document.title = estado.sujo ? `* ${estado.nome} — Braúna` : `${estado.nome} — Braúna`;
+  $("abas").children[partes.atual]?.classList.toggle("suja", estado.sujo);
   return cursor;
 }
 
@@ -296,9 +300,13 @@ function reconstruirPareado() {
   // O desenho fica para posicionarCursorPareado, que sabe para onde a tela vai.
   pareado.formato = { colunas: formato.colunas, altura: formato.altura, paginas: formato.paginas, avisos: formato.avisos || [] };
   pareado.estrutura = formato.estrutura || [];
+  pareado.paginacao = formato;
   atualizarPaginasCurtas(op);
   tamanhoDoBraille();
   agendarTitulo();
+  agendarNumeracao();
+  agendarSumario();
+  agendarContagemDeErros();
 }
 
 // Aviso de redistribuir (finalizar.js, paginasEsvaziadas). Compara a página que cada <P> fecha
@@ -354,6 +362,486 @@ function irParaPaginaCurta() {
   irParaIndice(indiceDaPosicao(pareado.faixas, pareado.inicios, pareado.texto, { faixa, coluna: (pareado.faixas[faixa].tinta || "").length }));
   atualizarStatus();
   posicionarCursorPareado(true);
+}
+
+// ---------- Partes do livro abertas juntas, em abas (partes.js) ----------
+// Abrir vários arquivos de uma vez põe cada um numa aba, na ordem das partes. O editor mostra
+// uma parte por vez; as outras ficam guardadas aqui (texto, "não salvo", cursor e rolagem).
+// Com uma parte só, `abas` fica vazia e o editor é o de sempre.
+// O <t+N> de cada parte é acertado sozinho a partir da última página da anterior, e o que
+// mudou aparece na faixa de aviso. `ultimas[i]`: a última página já conhecida da parte i.
+const partes = { abas: [], atual: 0, ultimas: [], chave: "", timer: 0, trocas: new Map() };
+
+function rotuloDaAba(aba) {
+  const numero = numeroDaParte(aba.nome);
+  return numero != null ? `Parte ${numero}` : aba.nome.replace(/\.txt$/i, "");
+}
+
+function guardarAba() {
+  const aba = partes.abas[partes.atual];
+  if (!aba) return;
+  const area = $("texto");
+  if (aba.texto !== area.value) partes.ultimas[partes.atual] = null;
+  Object.assign(aba, {
+    texto: area.value,
+    nome: estado.nome,
+    sujo: estado.sujo,
+    selecao: [area.selectionStart, area.selectionEnd],
+    rolagem: $("pareada").scrollTop,
+  });
+}
+
+function carregarAba(indice) {
+  const aba = partes.abas[indice];
+  partes.atual = indice;
+  const area = $("texto");
+  area.value = aba.texto;
+  estado.nome = aba.nome;
+  estado.sujo = aba.sujo;
+  pareado.semBase = true;
+  troca.antes = null;
+  troca.depois = null;
+  if (aba.selecao) {
+    const [de, ate] = aba.selecao.map((valor) => Math.min(valor, area.value.length));
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(de, ate);
+    pareado.ultimoIndice = ate;
+  } else {
+    irAoInicio();
+  }
+  desenhar();
+  if (aba.rolagem != null) $("pareada").scrollTop = aba.rolagem;
+  desenharAbas();
+}
+
+function trocarAba(indice) {
+  if (indice === partes.atual || !partes.abas[indice]) return;
+  guardarAba();
+  // A parte que sai pode ter mudado de tamanho: as seguintes são acertadas antes de abrir outra.
+  numerarAbas({ saindo: true });
+  carregarAba(indice);
+  agendarPersistir();
+}
+
+function desenharAbas() {
+  const barra = $("abas");
+  barra.hidden = partes.abas.length < 2;
+  if (barra.hidden) {
+    barra.replaceChildren();
+    return;
+  }
+  barra.replaceChildren(
+    ...partes.abas.map((aba, indice) => {
+      const botao = document.createElement("button");
+      botao.type = "button";
+      botao.setAttribute("role", "tab");
+      botao.setAttribute("aria-selected", String(indice === partes.atual));
+      botao.className = "aba";
+      botao.classList.toggle("suja", indice === partes.atual ? estado.sujo : aba.sujo);
+      botao.textContent = rotuloDaAba(aba);
+      botao.title = `${aba.nome}${aba.sujo ? " (não salvo)" : ""}`;
+      botao.addEventListener("click", () => trocarAba(indice));
+      return botao;
+    }),
+  );
+}
+
+async function abrirArquivos(lista) {
+  const arquivos = ordenarPartes([...lista], (arquivo) => arquivo.name);
+  const textos = await Promise.all(arquivos.map(lerArquivo));
+  partes.ultimas = [];
+  partes.trocas = new Map();
+  mostrarAvisoDePartes();
+  if (arquivos.length === 1) {
+    partes.abas = [];
+    partes.atual = 0;
+    $("texto").value = textos[0];
+    pareado.semBase = true;
+    estado.nome = arquivos[0].name;
+    estado.sujo = false;
+    desenharAbas();
+    irAoInicio();
+    desenhar();
+  } else {
+    partes.abas = arquivos.map((arquivo, indice) => ({ nome: arquivo.name, texto: textos[indice], sujo: false }));
+    carregarAba(0);
+    numerarAbas();
+  }
+  persistir();
+}
+
+function paginarTexto(texto) {
+  return formatar(texto.split("\n"), opcoes(texto), false, { semVista: true }).estrutura || [];
+}
+
+// Depois de cada paginação do editor: se a última página da parte aberta mudou, as seguintes
+// são acertadas (com uma pausa, para não paginar a cada tecla).
+function agendarNumeracao() {
+  if (partes.abas.length < 2) return;
+  const ultima = ultimaPagina(pareado.estrutura);
+  const inicio = linhaDoInicio(linhasDoTexto());
+  const declarado = inicio >= 0 ? linhasDoTexto()[inicio] : null;
+  const marca = `${ultima}|${declarado}`;
+  if (partes.marcaAtual === marca) return;
+  partes.marcaAtual = marca;
+  window.clearTimeout(partes.timer);
+  partes.timer = window.setTimeout(numerarAbas, 700);
+}
+
+// Acerta o <t+N> de todas as partes e avisa o que mudou. Na parte aberta, a linha do <t+N>
+// não é mexida enquanto o cursor estiver nela (a pessoa pode estar digitando), a não ser ao sair
+// da aba.
+function numerarAbas({ saindo = false } = {}) {
+  window.clearTimeout(partes.timer);
+  if (partes.abas.length < 2) return;
+  const area = $("texto");
+  const atual = partes.atual;
+  guardarAba();
+  const chave = JSON.stringify(opcoes(""));
+  if (chave !== partes.chave) {
+    partes.ultimas = [];
+    partes.chave = chave;
+  }
+  if (!pareado.sujo && pareado.texto === area.value) partes.ultimas[atual] = ultimaPagina(pareado.estrutura);
+  const linhaAtual = linhaDoInicio(area.value.split("\n"));
+  if (!saindo && linhaAtual >= 0 && document.activeElement === area && posicao().linha === linhaAtual) return;
+  const numeros = partes.abas.map((aba) => numeroDaParte(aba.nome));
+  const conta = numerarPartes(partes.abas.map((aba) => aba.texto), paginarTexto, partes.ultimas, numeros);
+  partes.ultimas = conta.ultimas;
+  if (!conta.trocas.length) return;
+  for (const { indice, linha, de, para } of conta.trocas) {
+    const aba = partes.abas[indice];
+    aba.texto = conta.textos[indice];
+    aba.sujo = true;
+    const anterior = partes.trocas.get(indice);
+    partes.trocas.set(indice, { de: anterior ? anterior.de : de, para });
+    if (indice === atual) trocarNoEditor(aba.texto, linha);
+  }
+  for (const [indice, troca] of partes.trocas) if (troca.de === troca.para) partes.trocas.delete(indice);
+  desenharAbas();
+  mostrarAvisoDePartes();
+  agendarPersistir();
+}
+
+// A parte aberta recebeu um <t+N> novo: troca o texto sem tirar o cursor do lugar.
+function trocarNoEditor(texto, linha) {
+  const area = $("texto");
+  const antes = area.value;
+  const { selectionStart: de, selectionEnd: ate } = area;
+  const inicio = iniciosDasLinhas(antes)[linha + 1] ?? antes.length;
+  const passo = texto.length - antes.length;
+  area.value = texto;
+  area.setSelectionRange(de >= inicio ? de + passo : de, ate >= inicio ? ate + passo : ate);
+  estado.sujo = true;
+  pareado.sujo = true;
+  desenharModoPareado(false);
+  atualizarStatus();
+}
+
+function mostrarAvisoDePartes() {
+  const aviso = $("aviso-partes");
+  const trocas = [...partes.trocas].sort((a, b) => a[0] - b[0]);
+  if (!trocas.length || partes.abas.length < 2) {
+    aviso.hidden = true;
+    return;
+  }
+  const itens = trocas.map(([indice, { de, para }], ordem) => `${rotuloDaAba(partes.abas[indice])} ${ordem ? "na" : "agora começa na página"} ${para} (era ${de})`);
+  const lista = itens.length === 1 ? itens[0] : `${itens.slice(0, -1).join("; ")} e ${itens[itens.length - 1]}`;
+  aviso.querySelector(".texto-aviso").textContent =
+    `Numeração das partes acertada: ${lista}. Cada parte começa na primeira página ímpar depois da última página da anterior. As partes mudadas ficam como não salvas.`;
+  aviso.hidden = false;
+}
+
+function salvarTodas() {
+  if (partes.abas.length < 2) {
+    salvar();
+    return;
+  }
+  corrigirAntesDeGravar({ todas: true });
+  guardarAba();
+  for (const aba of partes.abas) {
+    if (!aba.sujo) continue;
+    baixar(aba.nome.endsWith(".txt") ? aba.nome : `${aba.nome}.txt`, aba.texto, "text/plain;charset=utf-8");
+    aba.sujo = false;
+  }
+  estado.sujo = false;
+  desenharAbas();
+  desenhar();
+  persistir();
+}
+
+// ---------- Correções gravadas no texto ----------
+// Quebras forçadas (quebras.js) e sumário (sumario.js). O texto de cada parte, na ordem do
+// livro: com as partes abertas em abas, todas; senão, só o texto aberto.
+function textosDoLivro() {
+  if (partes.abas.length < 2) return [$("texto").value];
+  guardarAba();
+  return partes.abas.map((aba) => aba.texto);
+}
+
+function paginarLinhas(linhas) {
+  return formatar(linhas, opcoes(linhas.join("\n")), false, { semVista: true }).estrutura || [];
+}
+
+// Troca o texto de uma parte. Na parte aberta, a troca entra no Ctrl+Z (comDesfazer) ou mantém o
+// cursor onde está (troca pequena, como um número do sumário).
+function trocarTextoDaParte(indice, texto, { comDesfazer = false, linha = 0 } = {}) {
+  const multi = partes.abas.length >= 2;
+  if (!multi || indice === partes.atual) {
+    if (comDesfazer) trocarTextoComDesfazer(texto);
+    else trocarNoEditor(texto, linha);
+    if (multi) Object.assign(partes.abas[partes.atual], { texto, sujo: true });
+    return;
+  }
+  Object.assign(partes.abas[indice], { texto, sujo: true });
+  partes.ultimas[indice] = null;
+}
+
+// Antes de gravar o .txt, finalizar ou gerar a tinta: grava as quebras forçadas (o BF vai ler o
+// livro e tem de quebrar igual), acerta a numeração das partes e o sumário, e avisa o que mudou.
+function corrigirAntesDeGravar({ todas = false } = {}) {
+  const multi = partes.abas.length >= 2;
+  const textos = textosDoLivro();
+  let quebras = 0;
+  let pendentes = 0;
+  textos.forEach((texto, indice) => {
+    if (multi && !todas && indice !== partes.atual) return;
+    const resultado = forcarQuebras(texto.split("\n"), opcoes(texto));
+    pendentes += resultado.pendentes.length;
+    if (!resultado.inseridas.length) return;
+    quebras += resultado.inseridas.length;
+    trocarTextoDaParte(indice, resultado.linhas.join("\n"), { comDesfazer: true });
+  });
+  if (multi) numerarAbas({ saindo: true });
+  const trocas = acertarSumarioAgora();
+  if (multi) desenharAbas();
+  mostrarCorrecoes({ quebras, pendentes, trocas });
+  return { quebras, pendentes, trocas };
+}
+
+// Acerta os números das entradas ancoradas do sumário, em todas as partes abertas. Com
+// `esperarCursor`, não mexe na linha onde o cursor está (a pessoa pode estar digitando nela):
+// a troca fica para a próxima vez.
+function acertarSumarioAgora({ esperarCursor = false } = {}) {
+  const textos = textosDoLivro();
+  if (!textos.some((texto) => texto.includes("<*** sumário S"))) return [];
+  const resultado = acertarSumario(textos.map((texto) => texto.split("\n")), paginarLinhas);
+  if (!resultado.trocas.length) return [];
+  const atual = partes.abas.length >= 2 ? partes.atual : 0;
+  const naLinhaDoCursor = (troca) => troca.parte === atual && troca.linha === posicao().linha;
+  if (esperarCursor && document.activeElement === $("texto") && resultado.trocas.some(naLinhaDoCursor)) return [];
+  for (const parte of new Set(resultado.trocas.map((troca) => troca.parte))) {
+    const primeira = resultado.trocas.find((troca) => troca.parte === parte).linha;
+    trocarTextoDaParte(parte, resultado.textos[parte].join("\n"), { linha: primeira });
+  }
+  if (partes.abas.length >= 2) desenharAbas();
+  agendarPersistir();
+  return resultado.trocas;
+}
+
+// Depois de cada paginação: se as páginas mudaram, o sumário é conferido (com uma pausa, para
+// não paginar o livro inteiro a cada tecla).
+const sumarioVivo = { timer: 0, marca: "" };
+function agendarSumario() {
+  const texto = $("texto").value;
+  const outras = partes.abas.length >= 2 && partes.abas.some((aba, indice) => indice !== partes.atual && aba.texto.includes("<*** sumário S"));
+  if (!outras && !texto.includes("<*** sumário S")) return;
+  const marca = `${partes.atual}|${pareado.estrutura.length}|${texto.length}`;
+  if (marca === sumarioVivo.marca) return;
+  window.clearTimeout(sumarioVivo.timer);
+  sumarioVivo.timer = window.setTimeout(() => {
+    sumarioVivo.marca = marca;
+    const trocas = acertarSumarioAgora({ esperarCursor: true });
+    if (trocas.length) {
+      sumarioVivo.marca = "";
+      mostrarCorrecoes({ trocas });
+    }
+  }, 1000);
+}
+
+function mostrarCorrecoes({ quebras = 0, pendentes = 0, trocas = [] } = {}) {
+  const frases = [];
+  if (quebras) {
+    frases.push(`${quebras === 1 ? "Uma quebra forçada foi gravada" : `${quebras} quebras forçadas foram gravadas`} no texto (palavra que o BF separaria deixando uma letra sozinha ou com hífen na última linha).`);
+  }
+  if (pendentes) {
+    frases.push(`${pendentes === 1 ? "Um corte não pôde ser corrigido sozinho" : `${pendentes} cortes não puderam ser corrigidos sozinhos`}: veja na revisão.`);
+  }
+  if (trocas.length) {
+    const rotulo = (troca) => (partes.abas.length >= 2 ? `${rotuloDaAba(partes.abas[troca.parte])}: ` : "");
+    const lista = trocas.slice(0, 4).map((troca) => `${rotulo(troca)}“${troca.titulo.slice(0, 30)}” ${troca.de} → ${troca.para}`).join("; ");
+    frases.push(`Sumário acertado: ${lista}${trocas.length > 4 ? ` e mais ${trocas.length - 4}` : ""}.`);
+  }
+  if (!frases.length) return;
+  const aviso = $("aviso-correcoes");
+  // Só a gravação das quebras entra no Ctrl+Z; o número do sumário segue a página do título.
+  aviso.querySelector(".texto-aviso").textContent = `${frases.join(" ")}${quebras ? " Ctrl+Z desfaz as quebras." : ""}`;
+  $("aviso-correcoes-ver").hidden = !quebras && !pendentes;
+  aviso.hidden = false;
+}
+
+// Revisão > Gravar quebras forçadas: o mesmo que acontece ao salvar, sem salvar.
+function gravarQuebrasForcadas() {
+  const { quebras, pendentes } = corrigirAntesDeGravar({ todas: true });
+  if (!quebras && !pendentes) {
+    avisar("Quebras forçadas", "Nenhuma palavra fica separada deixando uma letra sozinha nem com hífen na última linha da página: não há quebra a gravar.");
+  }
+}
+
+// Revisão > Ligar sumário aos títulos: grava as âncoras das entradas que ainda não têm.
+function ligarSumarioAgora() {
+  const textos = textosDoLivro();
+  const resultado = ligarSumario(textos.map((texto) => texto.split("\n")), paginarLinhas);
+  resultado.textos.forEach((linhas, indice) => {
+    const texto = linhas.join("\n");
+    if (texto !== textos[indice]) trocarTextoDaParte(indice, texto, { comDesfazer: true });
+  });
+  if (partes.abas.length >= 2) desenharAbas();
+  const trocas = acertarSumarioAgora();
+  const abertas = partes.abas.length >= 2 ? `com as ${partes.abas.length} partes abertas` : "só neste texto";
+  const ligadas = resultado.ligadas.length;
+  const soltas = resultado.soltas.length;
+  const frases = [
+    ligadas
+      ? `${ligadas} ${ligadas === 1 ? "entrada foi ligada" : "entradas foram ligadas"} ao título (âncoras <*** sumário S… ***> e <*** título S… ***>).`
+      : "Nenhuma entrada nova foi ligada.",
+  ];
+  if (soltas) {
+    frases.push(`${soltas} ${soltas === 1 ? "entrada ficou solta" : "entradas ficaram soltas"}: o título não foi achado (escrito diferente no corpo, ou numa parte que não está aberta) ou está longe da página que o sumário diz.`);
+  }
+  if (trocas.length) frases.push(`${trocas.length} ${trocas.length === 1 ? "número foi acertado" : "números foram acertados"}.`);
+  frases.push(`Os títulos foram procurados ${abertas}. Ctrl+Z desfaz na parte aberta.`);
+  avisar("Ligar sumário aos títulos", frases.join(" "));
+}
+
+// Página de cada título ancorado em todas as partes abertas (para a revisão conferir o sumário
+// desta parte com títulos de outras). Guardado por texto, para não paginar o livro a cada revisão.
+const titulosGuardados = new Map();
+function titulosDoLivro() {
+  if (partes.abas.length < 2) return null;
+  guardarAba();
+  const mapa = new Map();
+  partes.abas.forEach((aba, indice) => {
+    if (!aba.texto.includes("<*** título S")) return;
+    let guardado = titulosGuardados.get(indice);
+    if (!guardado || guardado.texto !== aba.texto) {
+      const linhas = aba.texto.split("\n");
+      const estrutura = paginarLinhas(linhas);
+      const paginaDe = new Map();
+      estrutura.forEach((pagina, numero) => {
+        for (const item of pagina.corpo) if (item.origem != null && !paginaDe.has(item.origem)) paginaDe.set(item.origem, numero);
+      });
+      const titulos = new Map();
+      for (const [id, { linha }] of titulosAncorados([linhas])) {
+        for (let alvo = linha; alvo <= linha + 12; alvo += 1) {
+          if (!paginaDe.has(alvo)) continue;
+          const rotulo = estrutura[paginaDe.get(alvo)].numeroTexto;
+          if (/^\d+$/.test(rotulo || "")) titulos.set(id, Number(rotulo));
+          break;
+        }
+      }
+      guardado = { texto: aba.texto, titulos };
+      titulosGuardados.set(indice, guardado);
+    }
+    for (const [id, pagina] of guardado.titulos) if (!mapa.has(id)) mapa.set(id, pagina);
+  });
+  return mapa;
+}
+
+// ---------- Menções de página ----------
+const mencoes = { achadas: [] };
+
+function abrirMencoes() {
+  const achadas = mencoesDePagina(linhasDoTexto());
+  const paginaDaLinha = new Map();
+  if (!pareado.sujo && pareado.texto === $("texto").value) {
+    for (const faixa of pareado.faixas || []) {
+      if (faixa.linha != null && !paginaDaLinha.has(faixa.linha)) paginaDaLinha.set(faixa.linha, pareado.estrutura[faixa.pagina]?.numeroTexto);
+    }
+  }
+  const porTipo = {};
+  for (const item of achadas) porTipo[item.tipo] = (porTipo[item.tipo] || 0) + 1;
+  const onde = partes.abas.length >= 2 ? "nesta parte" : "no texto";
+  $("mencoes-resumo").textContent = achadas.length
+    ? `${achadas.length} ${achadas.length === 1 ? "menção" : "menções"} ${onde} (${Object.entries(porTipo).map(([tipo, total]) => `${tipo}: ${total}`).join("; ")}). No braille a paginação é outra: confira cada uma.`
+    : `Nenhuma menção a página ${onde}.`;
+  const lista = $("mencoes-lista");
+  lista.replaceChildren();
+  achadas.forEach((item, indice) => {
+    const li = document.createElement("li");
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "item-revisao aviso";
+    botao.dataset.indice = String(indice);
+    const local = document.createElement("span");
+    local.className = "revisao-onde";
+    const pagina = paginaDaLinha.get(item.linha);
+    local.textContent = `${item.tipo} · ${pagina ? `pág. ${pagina} · ` : ""}linha ${item.linha + 1}`;
+    const contexto = document.createElement("span");
+    contexto.className = "revisao-detalhe";
+    const posicaoNoContexto = item.contexto.indexOf(item.trecho);
+    if (posicaoNoContexto >= 0) {
+      const marca = document.createElement("mark");
+      marca.textContent = item.trecho;
+      contexto.append(item.contexto.slice(0, posicaoNoContexto), marca, item.contexto.slice(posicaoNoContexto + item.trecho.length));
+    } else contexto.textContent = item.contexto;
+    botao.append(local, contexto);
+    li.append(botao);
+    lista.append(li);
+  });
+  mencoes.achadas = achadas;
+  if (!$("mencoes").open) $("mencoes").show();
+}
+
+// Com as partes abertas juntas, a revisão também confere o título do cabeçalho (o da 1ª parte)
+// e se falta alguma parte antes desta.
+function extrasDasPartes() {
+  if (partes.abas.length < 2) return {};
+  const extras = {};
+  if (partes.atual > 0) extras.titulo = tituloDaParte(partes.abas[0].texto.split("\n"))?.texto;
+  const numero = numeroDaParte(estado.nome);
+  if (numero != null) {
+    const abertas = partes.abas.map((aba) => numeroDaParte(aba.nome)).filter((valor) => valor != null);
+    const antes = Math.max(0, ...abertas.filter((valor) => valor < numero));
+    extras.faltam = [];
+    for (let falta = antes + 1; falta < numero; falta += 1) extras.faltam.push(falta);
+  }
+  return { partes: extras, titulos: titulosDoLivro() };
+}
+
+// ---------- Erros na barra de baixo ----------
+// A revisão roda sozinha, com uma pausa depois da digitação, reaproveitando a paginação do
+// editor; o número de erros fica na barra de baixo e o clique abre a revisão.
+const contagemDeErros = { timer: 0 };
+
+function revisarAtual() {
+  const extras = { nomeArquivo: estado.nome, ...extrasDasPartes() };
+  if (!pareado.sujo && pareado.texto === $("texto").value && pareado.paginacao) {
+    extras.paginacao = pareado.paginacao;
+    extras.faixas = pareado.faixas;
+  }
+  return revisar(linhasDoTexto(), opcoes(), extras);
+}
+
+function agendarContagemDeErros() {
+  window.clearTimeout(contagemDeErros.timer);
+  contagemDeErros.timer = window.setTimeout(contarErros, 1200);
+}
+
+function contarErros() {
+  const botao = $("st-revisao");
+  if (!$("texto").value.trim()) {
+    botao.hidden = true;
+    return;
+  }
+  const { erros, avisos } = revisarAtual().resumo;
+  const nomeAvisos = `${avisos} ${avisos === 1 ? "aviso" : "avisos"}`;
+  botao.textContent = erros
+    ? `⚠ ${erros} ${erros === 1 ? "erro encontrado" : "erros encontrados"}`
+    : `✓ Nenhum erro${avisos ? ` · ${nomeAvisos}` : ""}`;
+  botao.title = `${erros} ${erros === 1 ? "erro" : "erros"} e ${nomeAvisos}. Clique para abrir a revisão.`;
+  botao.classList.toggle("com-erros", erros > 0);
+  botao.hidden = false;
 }
 
 // Número de cada faixa dentro da sua página braille, contando o cabeçalho, as linhas de texto
@@ -448,13 +936,13 @@ function atualizarTitulo() {
   const info = preparar(linhas)[cursor.linha];
   const situacao = resumo(info);
   const pagina = (pareado.faixas[pareado.cursorFaixa]?.pagina ?? 0) + 1;
-  const partes = [];
-  if (!situacao.includes("×")) partes.push(`${formato.colunas}×${formato.altura}`);
-  partes.push(`página ${pagina} de ${formato.paginas}`);
-  if (situacao) partes.push(situacao);
+  const pedacos = [];
+  if (!situacao.includes("×")) pedacos.push(`${formato.colunas}×${formato.altura}`);
+  pedacos.push(`página ${pagina} de ${formato.paginas}`);
+  if (situacao) pedacos.push(situacao);
   // As mensagens da paginação ficam no título, sem caixas a cada mudança.
-  if (formato.avisos.length) partes.push(`⚠ ${formato.avisos.length} ${formato.avisos.length === 1 ? "aviso" : "avisos"}`);
-  $("painel-titulo").textContent = partes.join(" · ");
+  if (formato.avisos.length) pedacos.push(`⚠ ${formato.avisos.length} ${formato.avisos.length === 1 ? "aviso" : "avisos"}`);
+  $("painel-titulo").textContent = pedacos.join(" · ");
   $("painel-titulo").title = formato.avisos.map((aviso) => aviso.texto).join("\n");
   paginacaoNoStatus(pagina - 1, info?.paginaTinta);
 }
@@ -814,13 +1302,30 @@ function persistir() {
     silabas: $("silabas-padrao").checked,
     interponto: $("interponto").checked,
     fonte: estado.fonte,
-    atualizacaoAuto: estado.atualizacaoAuto,
   };
   if (texto.length <= 200000) dados.texto = texto;
-  try {
-    localStorage.setItem(CHAVE, JSON.stringify(dados));
-  } catch {
-    /* o texto grande continua no editor; o navegador recusou gravar a cópia */
+  // Partes abertas juntas: todas vão junto, se couberem (o navegador guarda uns 5 milhões de
+  // caracteres); senão, fica só a parte aberta.
+  let comAbas = null;
+  if (partes.abas.length > 1) {
+    guardarAba();
+    const tamanho = partes.abas.reduce((soma, aba) => soma + aba.texto.length, 0);
+    if (tamanho <= 2000000) {
+      comAbas = {
+        ...dados,
+        abaAtual: partes.atual,
+        abas: partes.abas.map(({ nome, texto: textoDaAba, sujo, selecao }) => ({ nome, texto: textoDaAba, sujo, selecao })),
+      };
+    }
+  }
+  for (const tentativa of [comAbas, dados]) {
+    if (!tentativa) continue;
+    try {
+      localStorage.setItem(CHAVE, JSON.stringify(tentativa));
+      return;
+    } catch {
+      /* o texto grande continua no editor; o navegador recusou gravar a cópia */
+    }
   }
 }
 
@@ -874,6 +1379,15 @@ function restaurar() {
     if (!dados) return;
     estado.nome = dados.nome || "sem título";
     $("texto").value = dados.texto || "";
+    partes.abas = [];
+    if (Array.isArray(dados.abas) && dados.abas.length > 1 && dados.abas.every((aba) => typeof aba.texto === "string")) {
+      partes.abas = dados.abas.map((aba) => ({ nome: String(aba.nome || "sem título"), texto: aba.texto, sujo: Boolean(aba.sujo), selecao: aba.selecao }));
+      partes.atual = Math.min(Math.max(0, Number(dados.abaAtual) || 0), partes.abas.length - 1);
+      const aba = partes.abas[partes.atual];
+      $("texto").value = aba.texto;
+      estado.nome = aba.nome;
+      estado.sujo = aba.sujo;
+    }
     pareado.semBase = true;
     if (dados.codigo === "antigo" || dados.codigo === "unificado") $("codigo").value = dados.codigo;
     $("matematica").checked = dados.matematica !== false;
@@ -892,7 +1406,6 @@ function restaurar() {
     if (typeof dados.interponto === "boolean") $("interponto").checked = dados.interponto;
     // 18 era o padrão antigo (fonte proporcional); vale o novo padrão maior.
     if (dados.fonte && dados.fonte !== 18) aplicarFonte(dados.fonte);
-    estado.atualizacaoAuto = Boolean(dados.atualizacaoAuto);
   } catch {
     estado.nome = "sem título";
   }
@@ -931,6 +1444,7 @@ function irAoInicio() {
 }
 
 function salvar() {
+  corrigirAntesDeGravar();
   const blob = new Blob([$("texto").value], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -940,12 +1454,18 @@ function salvar() {
   URL.revokeObjectURL(url);
   estado.sujo = false;
   desenhar();
+  desenharAbas();
 }
 
 function novo() {
-  if ($("texto").value && estado.sujo) {
+  const sujas = estado.sujo || partes.abas.some((aba, indice) => indice !== partes.atual && aba.sujo);
+  if ($("texto").value && sujas) {
     if (!window.confirm("Começar um texto novo? O texto atual continua guardado neste navegador até você abrir outro.")) return;
   }
+  partes.abas = [];
+  partes.trocas = new Map();
+  desenharAbas();
+  mostrarAvisoDePartes();
   $("texto").value = "";
   pareado.semBase = true;
   estado.nome = "sem título";
@@ -1142,15 +1662,20 @@ function desfazerTroca() {
 
 // Finalizar: grava um <P> em cada quebra de página automática, sem mudar o braille.
 function finalizar() {
-  const linhas = linhasDoTexto();
   const op = opcoes();
+  // Antes, as quebras forçadas: o Finalizar não grava <P> no meio de uma palavra separada.
+  const correcao = forcarQuebras(linhasDoTexto(), op);
+  const linhas = correcao.linhas;
+  const forcadas = correcao.inseridas.length;
+  const sobreForcadas = forcadas ? ` Antes, ${forcadas === 1 ? "uma quebra forçada foi gravada" : `${forcadas} quebras forçadas foram gravadas`} (letra sozinha ou hífen na última linha; veja na revisão).` : "";
   const resultado = finalizarTexto(linhas, op);
   const mantidas = resultado.mantidas.length;
   const sobre = mantidas
     ? ` ${mantidas === 1 ? "Uma quebra ficou automática" : `${mantidas} quebras ficaram automáticas`}, porque partir a linha ali mudaria o braille: ${resultado.mantidas.map((trecho) => `“${trecho}”`).join(", ")}.`
     : "";
   if (!resultado.quebras) {
-    avisar("Finalizar", mantidas ? `Nenhuma quebra foi gravada.${sobre}` : "Não há quebras de página automáticas para gravar.");
+    if (forcadas) trocarTextoComDesfazer(linhas.join("\n"));
+    avisar("Finalizar", `${mantidas ? `Nenhuma quebra foi gravada.${sobre}` : "Não há quebras de página automáticas para gravar."}${sobreForcadas}`);
     return;
   }
   const conferencia = mesmoBraille(linhas, resultado.linhas, op);
@@ -1160,7 +1685,7 @@ function finalizar() {
   }
   trocarTextoComDesfazer(resultado.linhas.join("\n"));
   const gravadas = resultado.quebras === 1 ? "Uma quebra de página foi gravada" : `${resultado.quebras} quebras de página foram gravadas`;
-  avisar("Finalizar", `${gravadas} no texto (<P>). O braille continua o mesmo.${sobre} Ctrl+Z desfaz.`);
+  avisar("Finalizar", `${gravadas} no texto (<P>). O braille continua o mesmo.${sobre}${sobreForcadas} Ctrl+Z desfaz.`);
 }
 
 function pedirRemoverQuebras() {
@@ -1192,15 +1717,46 @@ function baixar(nome, conteudo, tipo) {
 
 // Versão tinta: a versão em fonte ampliada, linha a linha igual ao braille. A tinta sai do
 // texto (tinta.js), não do braille; o .docx é gravado direto e lido de volta para conferir.
-function exportarTinta() {
-  const tinta = montarTinta(linhasDoTexto(), opcoes());
+function gerarTinta(texto, nome) {
+  const tinta = montarTinta(texto.split("\n"), opcoes(texto));
   const bytes = gerarDocx(tinta);
   const conferencia = conferirDocx(bytes, tinta);
-  const base = (estado.nome || "sem título").replace(/\.[^.]*$/, "");
+  const base = (nome || "sem título").replace(/\.[^.]*$/, "");
   baixar(`${base} - tinta.docx`, bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-  const relatorio = relatorioTinta(tinta, conferencia);
-  const erros = tinta.avisos.filter((aviso) => aviso.gravidade === "erro").length;
-  const avisos = tinta.avisos.filter((aviso) => aviso.gravidade === "aviso").length;
+  return {
+    base,
+    conferencia,
+    relatorio: relatorioTinta(tinta, conferencia),
+    erros: tinta.avisos.filter((aviso) => aviso.gravidade === "erro").length,
+    avisos: tinta.avisos.filter((aviso) => aviso.gravidade === "aviso").length,
+  };
+}
+
+// Um .docx por parte aberta; o relatório junta todas.
+function exportarTintaDasPartes() {
+  if (partes.abas.length < 2) {
+    exportarTinta();
+    return;
+  }
+  corrigirAntesDeGravar({ todas: true });
+  guardarAba();
+  const feitas = partes.abas.map((aba) => ({ rotulo: rotuloDaAba(aba), ...gerarTinta(aba.texto, aba.nome) }));
+  const falhas = feitas.filter((feita) => !feita.conferencia.ok).length;
+  const erros = feitas.reduce((soma, feita) => soma + feita.erros, 0);
+  const avisos = feitas.reduce((soma, feita) => soma + feita.avisos, 0);
+  $("tinta-resumo").textContent = falhas
+    ? `${feitas.length} arquivos gravados, mas a conferência falhou em ${falhas}. Veja o relatório antes de usar.`
+    : erros || avisos
+      ? `${feitas.length} arquivos gravados. Confira ${erros ? `${erros} erro(s) e ` : ""}${avisos} aviso(s) abaixo.`
+      : `${feitas.length} arquivos gravados. Tudo conferido: nenhuma pendência.`;
+  $("tinta-relatorio").textContent = feitas.map((feita) => `══ ${feita.rotulo} ══\n${feita.relatorio}`).join("\n\n");
+  $("tinta-dialogo").dataset.base = feitas[0].base.replace(/[\s_-]*parte\s*\d+$/i, "") || feitas[0].base;
+  $("tinta-dialogo").showModal();
+}
+
+function exportarTinta() {
+  corrigirAntesDeGravar();
+  const { base, conferencia, relatorio, erros, avisos } = gerarTinta($("texto").value, estado.nome);
   $("tinta-resumo").textContent = !conferencia.ok
     ? "O arquivo foi gravado, mas a conferência falhou. Veja o relatório antes de usar."
     : erros || avisos
@@ -1302,16 +1858,6 @@ function procurar(de, inicio) {
   return -1;
 }
 
-function palavraNoCursor() {
-  const area = $("texto");
-  const texto = area.value;
-  let i = area.selectionStart;
-  while (i > 0 && /[\p{L}]/u.test(texto[i - 1])) i -= 1;
-  let j = area.selectionStart;
-  while (j < texto.length && /[\p{L}]/u.test(texto[j])) j += 1;
-  return texto.slice(i, j);
-}
-
 function acao(nome) {
   fecharMenus();
   const variantes = { "var-1": "<M| >", "var-2": "<Mé >", "var-3": "<M|l >" };
@@ -1323,6 +1869,8 @@ function acao(nome) {
   if (nome === "novo") novo();
   else if (nome === "abrir") $("arquivo").click();
   else if (nome === "salvar") salvar();
+  else if (nome === "salvar-todas") salvarTodas();
+  else if (nome === "tinta-todas") exportarTintaDasPartes();
   else if (nome === "finalizar") finalizar();
   else if (nome === "remover-quebras") pedirRemoverQuebras();
   else if (nome === "salvar-como") {
@@ -1400,82 +1948,173 @@ function acao(nome) {
     avisar("Impressora Braille", "Este editor ainda não gera o arquivo para a impressora braille.");
   } else if (nome === "revisar-livro") {
     abrirRevisao();
-  } else if (nome === "ortografia-config" || nome === "carregar-dic" || nome === "liberar-dic" || nome === "procurar-erro" || nome === "alternativas" || nome === "acrescentar" || nome === "inibir") {
-    ortografia(nome);
+  } else if (nome === "mencoes") {
+    abrirMencoes();
+  } else if (nome === "gravar-quebras") {
+    gravarQuebrasForcadas();
+  } else if (nome === "ligar-sumario") {
+    ligarSumarioAgora();
+  } else if (nome === "ortografia-config") {
+    avisar("Verificador ortográfico", "A verificação ortográfica ainda vai ser refeita.");
   } else if (nome === "texto-tabela") {
     avisar("Texto para Tabela", "Texto para Tabela ainda não está pronto: vai ser refeito.");
-  } else if (nome === "procurar-atualizacao" || nome === "instalar-atualizacao") {
-    avisar("Braúna", "Em breve!!!");
-  } else if (nome === "atualizacao-auto") {
-    estado.atualizacaoAuto = !estado.atualizacaoAuto;
-    persistir();
-    avisar("Atualizações automáticas", estado.atualizacaoAuto ? "A preferência ficou ligada. Este editor não consulta a rede." : "A preferência ficou desligada.");
+  } else if (nome === "grafias") {
+    abrirGrafias();
   } else if (nome === "sobre") {
-    avisar("Braúna", "Braúna, editor braille: a tinta fica à esquerda e o braille à direita, linha a linha.");
+    $("sobre").showModal();
   }
 }
 
-function ortografia(nome) {
-  if (nome === "ortografia-config") {
-    avisar("Verificador ortográfico", "O verificador usa um dicionário em forma de lista de palavras. Em Carregar dicionário dá para abrir uma lista, uma palavra por linha ou separada por espaço.");
+
+// ---------- Ajuda > Consultar grafias ----------
+// Janela não modal (o texto continua à vista): escolhe a grafia, procura por tópico.
+function abrirGrafias() {
+  const qual = $("grafias-qual");
+  if (qual.options.length <= 1) {
+    for (const grafia of grafias) qual.add(new Option(`${grafia.nome} (${grafia.itens.length})`, grafia.sigla));
+  }
+  mostrarGrafias();
+  if (!$("grafias").open) $("grafias").show();
+  $("grafias-busca").focus();
+  $("grafias-busca").select();
+}
+
+function mostrarGrafias() {
+  const consulta = $("grafias-busca").value.trim();
+  const sigla = $("grafias-qual").value;
+  const escolhida = grafias.find((grafia) => grafia.sigla === sigla);
+  const sobre = $("grafias-sobre");
+  sobre.replaceChildren();
+  if (escolhida) {
+    const titulo = document.createElement("span");
+    titulo.textContent = [escolhida.titulo, escolhida.edicao, escolhida.orgao].filter(Boolean).join(" · ");
+    sobre.append(titulo);
+    if (escolhida.aviso) {
+      const aviso = document.createElement("span");
+      aviso.className = "grafia-conferir";
+      aviso.textContent = escolhida.aviso;
+      sobre.append(aviso);
+    }
+  } else {
+    sobre.textContent = "Resumos das grafias para consulta rápida, feitos a partir dos documentos do MEC. Na dúvida, vale o documento original.";
+  }
+  const lista = $("grafias-lista");
+  lista.replaceChildren();
+  // Sem grafia e sem busca: a lista das grafias.
+  if (!consulta && !escolhida) {
+    $("grafias-resumo").textContent = `${grafias.length} grafias. Escolha uma ou procure um tópico em todas.`;
+    for (const grafia of grafias) {
+      const botao = document.createElement("button");
+      botao.type = "button";
+      botao.className = "item-revisao";
+      botao.dataset.sigla = grafia.sigla;
+      const nome = document.createElement("strong");
+      nome.textContent = grafia.nome;
+      const detalhe = document.createElement("span");
+      detalhe.className = "revisao-onde";
+      detalhe.textContent = `${grafia.edicao ? `${grafia.edicao} · ` : ""}${grafia.itens.length} ${grafia.sigla === "Símbolos" ? "categorias" : "entradas"}`;
+      botao.append(nome, detalhe);
+      lista.append(botao);
+    }
     return;
   }
-  if (nome === "liberar-dic") {
-    estado.dicionario = null;
-    estado.inibidas = new Set();
-    avisar("Dicionário", "Dicionário liberado.");
-    return;
+  const achados = procurarGrafias(consulta, sigla);
+  const LIMITE = 80;
+  const onde = escolhida ? `em ${escolhida.nome}` : "em todas as grafias";
+  $("grafias-resumo").textContent = !achados.length
+    ? `Nada encontrado ${onde}. Tente outra palavra (sem acento também vale).`
+    : `${achados.length} ${achados.length === 1 ? "entrada" : "entradas"} ${consulta ? `com “${consulta}” ` : ""}${onde}${achados.length > LIMITE ? ` (mostrando as ${LIMITE} primeiras)` : ""}.`;
+  achados.slice(0, LIMITE).forEach((achado, indice) => {
+    lista.append(entradaDeGrafia(achado, { aberta: Boolean(consulta) && (achados.length <= 3 || indice === 0), comSigla: !escolhida }));
+  });
+}
+
+function entradaDeGrafia({ grafia, item, simbolos }, { aberta, comSigla }) {
+  const caixa = document.createElement("details");
+  caixa.className = "grafia-item";
+  caixa.open = aberta;
+  const cabeca = document.createElement("summary");
+  const tema = document.createElement("strong");
+  tema.textContent = item.tema;
+  const onde = document.createElement("span");
+  onde.className = "revisao-onde";
+  onde.textContent = [comSigla ? grafia.nome : "", item.topico === item.tema ? "" : item.topico, item.id.startsWith("SB-C") ? "" : item.id].filter(Boolean).join(" · ");
+  cabeca.append(tema, " ", onde);
+  if (item.conferir || (item.simbolos || []).some((simbolo) => simbolo.conferir)) {
+    const marca = document.createElement("span");
+    marca.className = "grafia-marca";
+    marca.textContent = "conferir";
+    cabeca.append(" ", marca);
   }
-  if (nome === "carregar-dic") {
-    const entrada = document.createElement("input");
-    entrada.type = "file";
-    entrada.accept = ".txt,.dic,text/plain";
-    entrada.addEventListener("change", () => {
-      const arquivo = entrada.files[0];
-      if (!arquivo) return;
-      arquivo.text().then((texto) => {
-        const palavras = texto.split(/\s+/).map((item) => item.toLocaleLowerCase("pt")).filter((item) => /^[\p{L}'-]+$/u.test(item));
-        if (palavras.length < 20) {
-          avisar("Dicionário", "Este arquivo não é uma lista de palavras e não foi lido.");
-          return;
-        }
-        estado.dicionario = new Set(palavras);
-        estado.inibidas = new Set();
-        avisar("Dicionário", `${palavras.length} palavras carregadas.`);
-      });
+  caixa.append(cabeca);
+  const paragrafo = (texto, classe) => {
+    const p = document.createElement("p");
+    if (classe) p.className = classe;
+    p.textContent = texto;
+    caixa.append(p);
+  };
+  if (item.conferir) paragrafo(`Conferir: ${item.conferir}`, "grafia-conferir");
+  if (item.resumo) paragrafo(item.resumo, "grafia-resumo");
+  if (item.texto) paragrafo(item.texto);
+  for (const alerta of item.alertas || []) paragrafo(`Atenção: ${alerta}`, "grafia-conferir");
+  for (const [rotulo, itens] of [["Exemplos", item.exemplos], ["Exceções", item.excecoes], ["Observações", item.observacoes]]) {
+    if (!itens || !itens.length) continue;
+    paragrafo(rotulo, "grafia-rotulo");
+    const ul = document.createElement("ul");
+    for (const texto of itens) {
+      const li = document.createElement("li");
+      li.textContent = texto;
+      ul.append(li);
+    }
+    caixa.append(ul);
+  }
+  const todos = item.simbolos || [];
+  if (todos.length) caixa.append(tabelaDeSimbolos(simbolos, todos));
+  if (item.fonte) paragrafo(item.fonte, "revisao-onde");
+  return caixa;
+}
+
+function tabelaDeSimbolos(simbolos, todos) {
+  const bloco = document.createElement("div");
+  const comBf = todos.some((simbolo) => simbolo.bf);
+  const comAscii = todos.some((simbolo) => simbolo.ascii);
+  const tabela = document.createElement("table");
+  tabela.className = "grafia-simbolos";
+  const titulos = ["Sinal", "Nome", "Pontos", ...(comBf ? ["Braille Fácil"] : []), ...(comAscii ? ["ASCII"] : [])];
+  const cabeca = tabela.createTHead().insertRow();
+  for (const titulo of titulos) {
+    const th = document.createElement("th");
+    th.textContent = titulo;
+    cabeca.append(th);
+  }
+  const corpo = tabela.createTBody();
+  for (const simbolo of simbolos) {
+    const linha = corpo.insertRow();
+    const celulas = [simbolo.sinal, simbolo.nota ? `${simbolo.nome} (${simbolo.nota})` : simbolo.nome, simbolo.pontos || "—", ...(comBf ? [simbolo.bf] : []), ...(comAscii ? [simbolo.ascii] : [])];
+    celulas.forEach((texto, indice) => {
+      const td = linha.insertCell();
+      td.textContent = texto || "";
+      if (indice >= 3) td.className = "grafia-codigo";
     });
-    entrada.click();
-    return;
-  }
-  if (!estado.dicionario) {
-    avisar("Dicionário", "Nenhum dicionário carregado.");
-    return;
-  }
-  if (nome === "acrescentar" || nome === "inibir") {
-    const palavra = palavraNoCursor().toLocaleLowerCase("pt");
-    if (!palavra) return;
-    if (nome === "acrescentar") estado.dicionario.add(palavra);
-    else estado.inibidas.add(palavra);
-    return;
-  }
-  if (nome === "alternativas") {
-    avisar("Outras alternativas", "Ainda não há sugestões de alternativas.");
-    return;
-  }
-  const area = $("texto");
-  const texto = area.value;
-  const expr = /[\p{L}'-]+/gu;
-  let achado;
-  expr.lastIndex = area.selectionEnd;
-  while ((achado = expr.exec(texto))) {
-    const palavra = achado[0].toLocaleLowerCase("pt");
-    if (!estado.dicionario.has(palavra) && !estado.inibidas.has(palavra)) {
-      area.focus();
-      area.setSelectionRange(achado.index, achado.index + achado[0].length);
-      return;
+    if (simbolo.conferir) {
+      linha.className = "grafia-linha-conferir";
+      linha.cells[1].append(` — conferir: ${simbolo.conferir}`);
     }
   }
-  avisar("Ortografia", "Busca terminada");
+  bloco.append(tabela);
+  if (simbolos.length < todos.length) {
+    const nota = document.createElement("p");
+    nota.className = "revisao-onde";
+    nota.append(`Mostrando ${simbolos.length} de ${todos.length} símbolos. `);
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "botao-link";
+    botao.textContent = "Mostrar todos";
+    botao.addEventListener("click", () => bloco.replaceWith(tabelaDeSimbolos(todos, todos)));
+    nota.append(botao);
+    bloco.append(nota);
+  }
+  return bloco;
 }
 
 function preencherTabela() {
@@ -1501,6 +2140,7 @@ restaurar();
 preencherSimbolos();
 irAoInicio();
 desenhar();
+desenharAbas();
 
 $("texto").addEventListener("input", () => {
   if ($("quebra-auto").checked && !$("texto").readOnly) {
@@ -1575,6 +2215,57 @@ $("texto").addEventListener("input", (evento) => {
   if (ehComando(area.value.slice(ini, ate))) cursorForaDoCodigo(fim, 1);
 });
 $("aviso-paginas-ver").addEventListener("click", irParaPaginaCurta);
+$("aviso-partes-fechar").addEventListener("click", () => {
+  partes.trocas = new Map();
+  mostrarAvisoDePartes();
+  $("texto").focus({ preventScroll: true });
+});
+$("st-revisao").addEventListener("click", abrirRevisao);
+$("aviso-correcoes-fechar").addEventListener("click", () => {
+  $("aviso-correcoes").hidden = true;
+  $("texto").focus({ preventScroll: true });
+});
+$("aviso-correcoes-ver").addEventListener("click", abrirRevisao);
+$("mencoes-lista").addEventListener("click", (evento) => {
+  const botao = evento.target.closest(".item-revisao");
+  if (!botao) return;
+  const item = mencoes.achadas[Number(botao.dataset.indice)];
+  if (!item) return;
+  for (const outro of $("mencoes-lista").querySelectorAll(".item-revisao.atual")) outro.classList.remove("atual");
+  botao.classList.add("atual");
+  irPara(item.linha, item.de);
+  const area = $("texto");
+  area.setSelectionRange(area.selectionStart, area.selectionStart + (item.ate - item.de));
+  atualizarStatus();
+  aposMovimentoPareado();
+});
+$("mencoes-atualizar").addEventListener("click", abrirMencoes);
+$("mencoes-fechar").addEventListener("click", () => $("mencoes").close());
+{
+  const busca = { timer: 0 };
+  $("grafias-busca").addEventListener("input", () => {
+    window.clearTimeout(busca.timer);
+    busca.timer = window.setTimeout(mostrarGrafias, 150);
+  });
+  $("grafias-qual").addEventListener("change", mostrarGrafias);
+  $("grafias-lista").addEventListener("click", (evento) => {
+    const botao = evento.target.closest("button[data-sigla]");
+    if (!botao) return;
+    $("grafias-qual").value = botao.dataset.sigla;
+    mostrarGrafias();
+  });
+  const fecharGrafias = () => {
+    $("grafias").close();
+    $("texto").focus({ preventScroll: true });
+  };
+  $("grafias").addEventListener("keydown", (evento) => {
+    if (evento.key !== "Escape") return;
+    evento.preventDefault();
+    fecharGrafias();
+  });
+  $("grafias-fechar").addEventListener("click", fecharGrafias);
+  $("sobre-fechar").addEventListener("click", () => $("sobre").close());
+}
 $("aviso-paginas-fechar").addEventListener("click", () => {
   pareado.paginasCurtas = new Set();
   mostrarAvisoDePaginas();
@@ -1934,18 +2625,11 @@ document.addEventListener("click", (evento) => {
   acao(botao.dataset.acao);
 });
 
+// Vários arquivos de uma vez: as partes do livro, cada uma numa aba (abrirArquivos).
 $("arquivo").addEventListener("change", () => {
-  const arquivo = $("arquivo").files[0];
-  if (!arquivo) return;
-  lerArquivo(arquivo).then((texto) => {
-    $("texto").value = texto;
-    pareado.semBase = true;
-    estado.nome = arquivo.name;
-    estado.sujo = false;
-    irAoInicio();
-    desenhar(true);
-    persistir();
-  });
+  const arquivos = [...$("arquivo").files];
+  $("arquivo").value = "";
+  if (arquivos.length) abrirArquivos(arquivos);
 });
 
 document.addEventListener("keydown", (evento) => {
@@ -2050,8 +2734,7 @@ $("tinta-fechar").addEventListener("click", () => $("tinta-dialogo").close());
 const revisao = { resultado: null };
 
 function abrirRevisao() {
-  const linhas = linhasDoTexto();
-  revisao.resultado = revisar(linhas, opcoes(), { nomeArquivo: estado.nome });
+  revisao.resultado = revisarAtual();
   const regras = Object.keys(revisao.resultado.resumo.porRegra).sort();
   const seletor = $("revisao-regra");
   const escolhida = seletor.value;
@@ -2182,6 +2865,7 @@ $("arquivo-config").addEventListener("change", () => {
   if (!arquivo) return;
   arquivo.text().then((texto) => {
     const dados = JSON.parse(texto);
+    persistir();
     localStorage.setItem(CHAVE, JSON.stringify({ ...JSON.parse(localStorage.getItem(CHAVE) || "{}"), ...dados, texto: $("texto").value }));
     restaurar();
     desenhar();

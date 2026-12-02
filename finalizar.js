@@ -5,8 +5,8 @@
 // paginação que o editor mostra. O braille depois de finalizar tem de ser idêntico ao de
 // antes; quem chama confere com `mesmoBraille`.
 
-import { classificar, preparar } from "./comandos.js?edicao=29";
-import { formatar } from "./pagina.js?edicao=39";
+import { classificar, preparar } from "./comandos.js?edicao=30";
+import { formatar } from "./pagina.js?edicao=42";
 import { traduzir } from "./motor.js?edicao=28";
 
 // Onde, no texto, começa uma página: a linha e a coluna da primeira letra que foi para ela.
@@ -58,7 +58,11 @@ function finalizarTexto(linhas, opcoes) {
     // meio da linha, mesmo que antes dele só haja espaços.
     const anterior = formato.estrutura[indice - 1]?.corpo.at(-1);
     const meio = Boolean(anterior?.celas?.some((cela) => cela.fonte?.linha === ponto.linha || cela.linhaOrigem === ponto.linha));
-    pontos.push({ ...ponto, meio, tinta: pagina.paginaTinta ?? null });
+    // A página de cima terminou com a palavra separada (hífen na última linha, que o BF faz e a
+    // equipe não aceita): não há como gravar o <P> no meio da palavra. Fica automática; a quebra
+    // forçada antes da palavra (quebras.js, que o app grava antes de finalizar) resolve.
+    const separada = Boolean(anterior?.celas?.at(-1)?.cortada);
+    pontos.push({ ...ponto, meio, separada, tinta: pagina.paginaTinta ?? null });
   });
   // De baixo para cima, para os números de linha de cima continuarem valendo.
   pontos.sort((a, b) => b.linha - a.linha || b.coluna - a.coluna);
@@ -70,9 +74,13 @@ function finalizarTexto(linhas, opcoes) {
   // logo abaixo (ele não fecha o parágrafo). O <P> usa a que vale onde ele está: se forem
   // diferentes, o <nnn> certo vai junto, antes do <P> (<0> tira a página em tinta).
   const comTinta = (tinta, valendo) => (String(tinta ?? "") === String(valendo ?? "") ? ["<P>"] : [`<${tinta ?? 0}>`, "<P>"]);
-  for (const { linha, coluna, tinta, recuada, meio } of pontos) {
+  for (const { linha, coluna, tinta, recuada, meio, separada } of pontos) {
     const texto = saida[linha];
     const antes = texto.slice(0, coluna);
+    if (separada) {
+      mantidas.unshift(texto.slice(coluna).trim().slice(0, 40));
+      continue;
+    }
     if (!meio) {
       // A página começa numa linha do texto: o <P> entra antes dela. Se a linha continuava um
       // parágrafo com recuo, ganha os dois espaços que o recuo punha.

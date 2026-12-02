@@ -227,6 +227,32 @@ dialog label { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
   font-size: 13px;
 }
 
+/* Partes do livro abertas juntas: uma aba por parte. */
+.abas {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px 0;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borda);
+  overflow-x: auto;
+}
+.abas[hidden] { display: none; }
+.aba {
+  border: 1px solid var(--borda);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.aba:hover { color: var(--texto); }
+.aba[aria-selected="true"] { background: var(--superficie-2); color: var(--texto); font-weight: 600; box-shadow: inset 0 -2px 0 var(--destaque); }
+.aba.suja::after { content: " •"; color: var(--destaque); }
+
 /* Aviso de páginas a redistribuir: uma faixa acima das páginas, sem interromper a digitação. */
 .aviso-paginas {
   display: flex;
@@ -302,6 +328,20 @@ dialog label { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 }
 
 #st-car { flex: 1; }
+
+/* Erros da revisão: botão na barra de baixo, abre a revisão. */
+.st-revisao {
+  border: 0;
+  border-left: 1px solid var(--borda);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.st-revisao[hidden] { display: none; }
+.st-revisao:hover { background: var(--borda); color: var(--texto); }
+.st-revisao.com-erros { color: var(--destaque); font-weight: 600; }
 
 #st-doc { margin-left: auto; border-right: 0; border-left: 1px solid var(--borda); }
 
@@ -422,8 +462,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 /* Linha de comando (<R+>, <T título>...): como está no texto, só na tinta, em cinza. */
 .faixa-comando .lado-tinta { color: var(--papel-suave); }
 
-/* Possível parágrafo partido pelo Finalizar dentro do recuo (faixas.js, corteNoRecuo). */
-.faixa.corte-recuo .lado-tinta { box-shadow: inset 3px 0 0 var(--papel-aviso); }
+/* Quebra manual dentro do recuo (faixas.js, quebraNoRecuo): só uma marca discreta. */
+.faixa.quebra-recuo .lado-tinta { box-shadow: inset 2px 0 0 var(--papel-borda); }
 
 /* A quebra de página não ocupa linha (como no braille): é um traço colado entre a última linha
    da página e o cabeçalho da seguinte, com o rótulo em cima do traço. */
@@ -546,6 +586,58 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 }
 #revisao[open] { display: flex; flex-direction: column; }
 #revisao h2 { margin-bottom: 4px; }
+/* Menções de página: mesma janela não modal da revisão. */
+#mencoes {
+  position: fixed;
+  inset: auto 12px 36px auto;
+  margin: 0;
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 72vh;
+  z-index: 20;
+}
+#mencoes[open] { display: flex; flex-direction: column; }
+#mencoes h2 { margin-bottom: 4px; }
+#mencoes-resumo { margin: 0 0 6px; font-size: 0.9em; }
+/* Consultar grafias: também não modal, um pouco mais larga (tem tabelas de símbolos). */
+#grafias {
+  position: fixed;
+  inset: auto 12px 36px auto;
+  margin: 0;
+  width: min(640px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 80vh;
+  z-index: 20;
+}
+#grafias[open] { display: flex; flex-direction: column; }
+#grafias h2 { margin-bottom: 4px; }
+.grafias-busca { display: flex; gap: 6px; margin-bottom: 6px; }
+#grafias-busca { flex: 1; min-width: 0; }
+#grafias-qual { max-width: 45%; }
+#grafias-sobre { margin: 0 0 4px; font-size: 0.85em; color: var(--texto-suave); display: flex; flex-direction: column; gap: 2px; }
+#grafias-resumo { margin: 0 0 6px; font-size: 0.9em; }
+#grafias-lista { flex: 1; overflow: auto; border: 1px solid var(--borda-forte); border-radius: 3px; }
+#grafias-lista > .item-revisao + .item-revisao, .grafia-item + .grafia-item { border-top: 1px solid var(--borda-forte); }
+.grafia-item { padding: 0 8px; }
+.grafia-item summary { padding: 6px 0; cursor: pointer; }
+.grafia-item summary:hover { background: var(--destaque-fundo); }
+.grafia-item[open] { padding-bottom: 8px; }
+.grafia-item p { margin: 4px 0; line-height: 1.4; }
+.grafia-item ul { margin: 2px 0 6px; padding-left: 20px; }
+.grafia-resumo { font-style: italic; }
+.grafia-rotulo { font-weight: bold; margin-top: 8px !important; }
+.grafia-conferir { color: var(--aviso); }
+.grafia-marca { font-size: 0.8em; color: var(--aviso); border: 1px solid var(--aviso); border-radius: 3px; padding: 0 4px; }
+.grafia-simbolos { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 0.9em; }
+.grafia-simbolos th, .grafia-simbolos td { border: 1px solid var(--borda); padding: 2px 6px; text-align: left; vertical-align: top; }
+.grafia-simbolos th { background: var(--superficie); }
+.grafia-codigo { font-family: Consolas, "Courier New", monospace; white-space: pre; }
+.grafia-linha-conferir td { color: var(--aviso); }
+.botao-link { border: 0; background: none; color: var(--destaque); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
+#sobre p { margin: 6px 0; }
+#mencoes-lista { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--borda-forte); border-radius: 3px; }
+#mencoes-lista li + li { border-top: 1px solid var(--borda-forte); }
+.item-revisao mark { background: var(--destaque); color: var(--fundo, #000); border-radius: 2px; padding: 0 1px; }
 #revisao-resumo { margin: 0 0 6px; font-size: 0.9em; }
 .revisao-filtros { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-bottom: 6px; }
 .revisao-filtros label { display: inline-flex; margin: 0; }

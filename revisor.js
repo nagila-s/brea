@@ -10,10 +10,13 @@
 //   erro   é quase sempre errado; a sugestão diz como corrigir.
 //   aviso  pode estar certo; é para alguém conferir.
 
-import { classificar } from "./comandos.js?edicao=29";
-import { formatar } from "./pagina.js?edicao=39";
-import { montarFaixas } from "./faixas.js?edicao=37";
-import { LISTA_DE_SIMBOLOS } from "./tinta.js?edicao=19";
+import { classificar } from "./comandos.js?edicao=30";
+import { formatar, quebrasRuins } from "./pagina.js?edicao=42";
+import { montarFaixas } from "./faixas.js?edicao=39";
+import { LISTA_DE_SIMBOLOS } from "./tinta.js?edicao=22";
+import { tituloDaParte } from "./partes.js?edicao=1";
+import { quebrasGravadas, quebraSobrando } from "./quebras.js?edicao=1";
+import { lerEntradas, titulosAncorados } from "./sumario.js?edicao=1";
 
 // ── Catálogo ────────────────────────────────────────────────────────────────────────────────
 // id: { gravidade, titulo, explicacao }. O id é o mesmo do documento de regras.
@@ -26,8 +29,8 @@ export const REGRAS = {
   "ERRO-06": { gravidade: "erro", titulo: "Sumário com a página errada", explicacao: "O sumário traz a página braille onde o título está." },
   "ERRO-07": { gravidade: "erro", titulo: "Texto começando em página par", explicacao: "O número do <T+N> tem de ser ímpar: o texto começa na face A." },
   "ERRO-08": { gravidade: "erro", titulo: "Número da parte não bate", explicacao: "A parte da folha de rosto, o \"Fim da Nª Parte\" e o nome do arquivo têm de dizer a mesma parte." },
-  "ERRO-09": { gravidade: "erro", titulo: "Hífen na última linha da página", explicacao: "Nunca se separa palavra na última linha da página." },
-  "ERRO-10": { gravidade: "erro", titulo: "Separação deixando uma letra só", explicacao: "Não se separa a palavra deixando uma letra sozinha. Leve a palavra inteira para a linha seguinte: no texto, quebre a linha antes dela e comece a linha nova com um espaço (sem o espaço, um editor antigo junta a linha de novo)." },
+  "ERRO-09": { gravidade: "erro", titulo: "Hífen na última linha da página", explicacao: "Nunca se separa palavra na última linha da página. O BF separaria aqui; o Braúna grava no texto uma quebra forçada antes da palavra, que o BF também obedece." },
+  "ERRO-10": { gravidade: "erro", titulo: "Separação deixando uma letra só", explicacao: "Não se separa a palavra deixando uma letra sozinha. O BF separaria aqui; o Braúna grava no texto uma quebra forçada antes da palavra (a linha nova começa com um espaço, sem o qual o BF juntaria a linha de novo)." },
   "ERRO-11": { gravidade: "erro", titulo: "Composto partido sem repetir o hífen", explicacao: "Quando a quebra cai no hífen de uma palavra composta, o hífen se repete no começo da linha seguinte." },
   "ERRO-14": { gravidade: "erro", titulo: "Fórmula química em caixa alta", explicacao: "Em fórmula química não se usa caixa alta: cada maiúscula leva o seu sinal (Grafia Química). Digite {c{o2 em vez de CO2." },
   "ERRO-15": { gravidade: "erro", titulo: "Ordinal digitado com letra", explicacao: "Use º ou ª (1º, 2ª), não a letra o ou a." },
@@ -59,6 +62,11 @@ export const REGRAS = {
   "AVISO-21": { gravidade: "aviso", titulo: "Dois espaços no meio do texto", explicacao: "Fora de <F->, provavelmente digitação." },
   "AVISO-22": { gravidade: "aviso", titulo: "Marcador digitado com * ou -", explicacao: "O marcador de lista é o círculo õo." },
   "AVISO-23": { gravidade: "aviso", titulo: "\"Fonte\" no meio da legenda", explicacao: "A fonte da imagem normalmente fica no fim da legenda." },
+  "AVISO-24": { gravidade: "aviso", titulo: "Título do cabeçalho diferente da 1ª parte", explicacao: "Com as partes abertas juntas: o <t ...> desta parte não é o mesmo da primeira." },
+  "AVISO-25": { gravidade: "aviso", titulo: "Falta parte na sequência", explicacao: "Com as partes abertas juntas: falta uma parte entre as abertas, e a numeração das páginas não pode ser conferida a partir dela." },
+  "AVISO-26": { gravidade: "aviso", titulo: "Quebra forçada", explicacao: "O Braúna gravou uma quebra antes da palavra (linha <*** quebra forçada ***>), porque o BF a separaria deixando uma letra sozinha ou com hífen na última linha da página." },
+  "AVISO-27": { gravidade: "aviso", titulo: "Sumário sem âncora", explicacao: "Entradas do sumário sem a âncora <*** sumário S… ***> não têm o número acertado sozinho. Use Revisão > Ligar sumário aos títulos." },
+  "AVISO-28": { gravidade: "aviso", titulo: "Âncora do sumário sem par", explicacao: "A entrada aponta para um título (<*** título S… ***>) que não está em nenhuma das partes abertas." },
   "PAGINACAO": { gravidade: "aviso", titulo: "Aviso da paginação", explicacao: "Mensagem do próprio paginador." },
 };
 
@@ -111,7 +119,8 @@ function ehFormula(token) {
 // ── Revisão ─────────────────────────────────────────────────────────────────────────────────
 // linhas: o texto do livro, linha a linha. opcoes: as do tradutor/paginador (colunasPadrao...).
 // extras.nomeArquivo: para conferir o número da parte. extras.paginacao/faixas: reaproveitar a
-// paginação já feita pelo editor.
+// paginação já feita pelo editor. extras.partes: com as partes abertas juntas, { titulo } (o
+// do cabeçalho da 1ª parte) e { faltam } (os números das partes que faltam antes desta).
 export function revisar(linhas, opcoes = {}, extras = {}) {
   const ocorrencias = [];
   const paginacao = extras.paginacao || formatar(linhas, opcoes, false, { semVista: true });
@@ -141,7 +150,7 @@ export function revisar(linhas, opcoes = {}, extras = {}) {
   };
 
   revisarTexto(linhas, colunas, apontar, extras);
-  revisarPaginas(linhas, faixas, paginacao, apontar);
+  revisarPaginas(linhas, faixas, paginacao, apontar, extras);
   for (const aviso of paginacao.avisos || []) {
     const linha = Number.isInteger(aviso.linha) ? aviso.linha : 0;
     apontar("PAGINACAO", linha, 0, 0, null, aviso.texto);
@@ -279,6 +288,15 @@ function revisarTexto(linhas, colunas, apontar, extras) {
     const texto = partes.map((item) => `${item.onde}: ${item.valor}ª`).join("; ");
     const alvo = partes.find((item) => item.linha != null);
     if (alvo) apontar("ERRO-08", alvo.linha, 0, linhas[alvo.linha].length, "Confira se o arquivo é mesmo desta parte.", texto);
+  }
+  // Partes abertas juntas: o título do cabeçalho é o da 1ª parte; parte faltando antes desta.
+  const titulo = extras.partes?.titulo ? tituloDaParte(linhas) : null;
+  if (titulo && titulo.texto.replace(/\s+/g, " ").toLowerCase() !== extras.partes.titulo.replace(/\s+/g, " ").toLowerCase()) {
+    apontar("AVISO-24", titulo.linha, 0, linhas[titulo.linha].length, `Na 1ª parte: <t ${extras.partes.titulo}>.`);
+  }
+  if (extras.partes?.faltam?.length) {
+    const faltam = extras.partes.faltam.map((numero) => `${numero}ª`);
+    apontar("AVISO-25", 0, 0, 0, "Abra todas as partes juntas.", `Não está aberta: ${faltam.join(", ")} parte.`);
   }
   if (rosto.temProduzido != null && (!rosto.temPartes || !rosto.temFormato || rosto.parte == null)) {
     const falta = [!rosto.temPartes && "\"em N partes\"", !rosto.temFormato && "\"N linhas por N caracteres\"", rosto.parte == null && "\"Nª Parte\""].filter(Boolean);
@@ -463,13 +481,15 @@ function revisarListaDeSimbolos(linha, numero, apontar) {
 
 // ── Regras sobre a paginação ────────────────────────────────────────────────────────────────
 
-function revisarPaginas(linhas, faixas, paginacao, apontar) {
+function revisarPaginas(linhas, faixas, paginacao, apontar, extras = {}) {
   const porPagina = new Map();
   for (const faixa of faixas) {
     if (!porPagina.has(faixa.pagina)) porPagina.set(faixa.pagina, []);
     porPagina.get(faixa.pagina).push(faixa);
   }
   const textos = faixas.filter((faixa) => faixa.tipo === "texto");
+  // Linhas do texto com corte automático do BF (a paginação os conhece; ver revisarQuebras).
+  const automaticas = new Set(quebrasRuins(paginacao.estrutura || []).map((ruim) => ruim.linhaBraille));
   const ehRomano = (indice) => /^[ivxlcdm]+$/i.test(paginacao.estrutura?.[indice]?.numeroTexto || "");
   const numeroDa = (indice) => Number(paginacao.estrutura?.[indice]?.numeroTexto);
 
@@ -478,15 +498,17 @@ function revisarPaginas(linhas, faixas, paginacao, apontar) {
     const tinta = (faixa.tinta || "").trimEnd();
     const proxima = textos[i + 1];
     if (!/\p{L}-$/u.test(tinta) || /--$/.test(tinta)) continue;
-    const dessaPagina = porPagina.get(faixa.pagina).filter((item) => item.tipo === "texto");
-    const ultima = dessaPagina[dessaPagina.length - 1] === faixa;
-    // ERRO-09: hífen na última linha da página
-    if (ultima) apontar("ERRO-09", faixa.linha, 0, 0, "Leve a palavra inteira para a página seguinte.", `Linha: "${tinta.trim().slice(-30)}"`);
-    // ERRO-10: uma letra só antes do hífen (ou depois, na linha de baixo)
-    const fragmento = tinta.match(/(?:^|[\s(“"'])\{?(\p{L})-$/u);
-    const depois = proxima?.tinta?.trimStart().match(/^(\p{L})(?=[\s.,;:!?)”"]|$)/u);
-    if (fragmento || (depois && proxima.linha === faixa.linha)) {
-      apontar("ERRO-10", faixa.linha, 0, 0, REGRAS["ERRO-10"].explicacao.split(". ").slice(1).join(". "), `"${tinta.trim().slice(-20)}" / "${(proxima?.tinta || "").trim().slice(0, 20)}"`);
+    // Hífen gravado à mão no texto (não é corte automático; esses vêm de revisarQuebras).
+    if (!automaticas.has(faixa.linha)) {
+      const dessaPagina = porPagina.get(faixa.pagina).filter((item) => item.tipo === "texto");
+      // ERRO-09: hífen na última linha da página
+      if (dessaPagina[dessaPagina.length - 1] === faixa) apontar("ERRO-09", faixa.linha, 0, 0, "Leve a palavra inteira para a página seguinte.", `Linha: "${tinta.trim().slice(-30)}"`);
+      // ERRO-10: uma letra só antes do hífen (ou depois, na linha de baixo)
+      const fragmento = tinta.match(/(?:^|[\s(“"'])\{?(\p{L})-$/u);
+      const depois = proxima?.tinta?.trimStart().match(/^(\p{L})(?=[\s.,;:!?)”"]|$)/u);
+      if (fragmento || (depois && proxima.linha === faixa.linha)) {
+        apontar("ERRO-10", faixa.linha, 0, 0, "Quebre a linha do texto antes da palavra e comece a linha nova com um espaço.", `"${tinta.trim().slice(-20)}" / "${(proxima?.tinta || "").trim().slice(0, 20)}"`);
+      }
     }
     // ERRO-11: a quebra caiu no hífen de um composto e a linha de baixo não repete o hífen
     if (proxima && !proxima.tinta.trimStart().startsWith("-")) {
@@ -530,11 +552,35 @@ function revisarPaginas(linhas, faixas, paginacao, apontar) {
     }
   }
 
-  revisarSumario(linhas, textos, paginacao, apontar);
+  revisarQuebras(linhas, paginacao, apontar);
+  revisarSumario(linhas, textos, paginacao, apontar, extras);
+}
+
+// ERRO-09 e ERRO-10: o corte do BF que fere a regra da equipe (a paginação é a do BF). O Braúna
+// grava a quebra forçada ao salvar; até lá, o corte aparece aqui.
+// AVISO-26: cada quebra forçada gravada no texto, para alguém conferir; a que sobrou de uma
+// versão anterior do texto (a palavra já cabe na linha de cima) pede para ser tirada.
+function revisarQuebras(linhas, paginacao, apontar) {
+  for (const ruim of quebrasRuins(paginacao.estrutura || [])) {
+    const { linha, coluna } = ruim.palavra;
+    const palavra = (linhas[linha] || "").slice(coluna).match(/^\S+/)?.[0] || "";
+    const regra = ruim.regra === "A8" ? "ERRO-09" : "ERRO-10";
+    apontar(regra, linha, coluna, coluna + palavra.length,
+      `Ao salvar, o Braúna grava uma quebra forçada antes de “${palavra}” (ou agora, em Revisão > Gravar quebras forçadas). Se a linha a mais não couber antes do <P>, redistribua a página.`,
+      ruim.regra === "A8" ? `“${palavra}” seria separada na última linha da página.` : `“${palavra}” seria separada deixando uma letra sozinha.`);
+  }
+  for (const quebra of quebrasGravadas(linhas)) {
+    const sobra = quebraSobrando(paginacao.estrutura || [], quebra.linha);
+    apontar("AVISO-26", quebra.linha + 1, 0, (linhas[quebra.linha + 1] || "").length,
+      sobra ? "A quebra não faz mais falta: tire a linha de marcação e o espaço do começo da linha." : null,
+      sobra
+        ? `“${quebra.palavra}” já cabe na linha de cima; a quebra (${quebra.motivo}) sobrou de uma versão anterior do texto.`
+        : `“${quebra.palavra}” começa a linha para o BF não separar a palavra (${quebra.motivo}).`);
+  }
 }
 
 // ERRO-06: o sumário com a página braille onde o título realmente está.
-function revisarSumario(linhas, textos, paginacao, apontar) {
+function revisarSumario(linhas, textos, paginacao, apontar, extras = {}) {
   const rotulos = (paginacao.estrutura || []).map((pagina) => pagina.numeroTexto);
   const numeros = rotulos.map((rotulo) => (/^\d+$/.test(rotulo || "") ? Number(rotulo) : null));
   const validos = numeros.filter((valor) => valor != null);
@@ -557,9 +603,42 @@ function revisarSumario(linhas, textos, paginacao, apontar) {
     entradas.push({ numero, titulo, declarada: Number(m[2]), de: linhas[numero].lastIndexOf(m[2]) });
   }
   if (!entradas.length) return;
+  // Entradas ancoradas (sumario.js): a página é a do título com a mesma âncora, nesta parte ou
+  // em outra parte aberta (extras.titulos: id → página, montado pelo app). Elas são acertadas
+  // sozinhas; o ERRO-06 só aparece enquanto o acerto não foi feito.
+  const ancoradas = new Map(lerEntradas(linhas).filter((entrada) => entrada.id != null).map((entrada) => [entrada.linha, entrada.id]));
+  const titulosAqui = titulosAncorados([linhas]);
+  const paginaDoTitulo = (linha) => {
+    const faixa = textos.find((item) => item.linha >= linha);
+    return faixa ? numeros[faixa.pagina] : null;
+  };
+  const semAncora = [];
+  for (const entrada of entradas) {
+    const id = ancoradas.get(entrada.numero);
+    if (id == null) {
+      semAncora.push(entrada);
+      continue;
+    }
+    let real = null;
+    if (titulosAqui.has(id)) real = paginaDoTitulo(titulosAqui.get(id).linha);
+    else if (extras.titulos) {
+      if (!extras.titulos.has(id)) {
+        apontar("AVISO-28", entrada.numero, 0, 0, "Ligue a entrada de novo (Revisão > Ligar sumário aos títulos) ou apague a âncora.", `Âncora S${id}: "${entrada.titulo.slice(0, 40)}".`);
+        continue;
+      }
+      real = extras.titulos.get(id);
+    }
+    if (real != null && real !== entrada.declarada) {
+      apontar("ERRO-06", entrada.numero, entrada.de, entrada.de + String(entrada.declarada).length, `Troque ${entrada.declarada} por ${real}: o Braúna acerta sozinho as entradas ligadas ao título.`, `"${entrada.titulo.slice(0, 40)}" está na página ${real}.`);
+    }
+  }
+  if (!semAncora.length) return;
+  if (ancoradas.size || semAncora.length >= 3) {
+    apontar("AVISO-27", semAncora[0].numero, 0, 0, "Use Revisão > Ligar sumário aos títulos.", `${semAncora.length} ${semAncora.length === 1 ? "entrada" : "entradas"} do sumário sem âncora: o número delas não é acertado sozinho.`);
+  }
   const ultimaLinhaDoSumario = entradas[entradas.length - 1].numero;
   const corpo = textos.filter((faixa) => faixa.linha > ultimaLinhaDoSumario).map((faixa) => ({ faixa, texto: normal(faixa.tinta || "") }));
-  for (const entrada of entradas) {
+  for (const entrada of semAncora) {
     if (entrada.declarada < menor || entrada.declarada > maior) continue;
     const chave = normal(entrada.titulo).slice(0, 14);
     if (chave.length < 6) continue;
