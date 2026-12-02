@@ -1,35 +1,47 @@
 import { tabelas } from "./tabelas.js";
-import { classificar, preparar, resumo } from "./comandos.js?edicao=26";
-import { formatar } from "./pagina.js?edicao=32";
-import { contarQuebras, finalizarTexto, mesmoBraille, removerQuebras } from "./finalizar.js?edicao=1";
-import { montarFaixas } from "./faixas.js?edicao=30";
-import { criarJanela } from "./pareada.js?edicao=35";
+import { classificar, formatoDoArquivo, preparar, reescreverFormato, resumo } from "./comandos.js?edicao=30";
+import { formatar } from "./pagina.js?edicao=42";
+import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=11";
+import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=39";
+import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=22";
+import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=14";
+import { conferirDocx, gerarDocx } from "./docx.js?edicao=19";
+import { criarJanela } from "./pareada.js?edicao=44";
+import { linhaDoInicio, numerarPartes, numeroDaParte, ordenarPartes, tituloDaParte, ultimaPagina } from "./partes.js?edicao=1";
+import { forcarQuebras } from "./quebras.js?edicao=1";
+import { acertarSumario, ligarSumario, titulosAncorados } from "./sumario.js?edicao=1";
+import { mencoesDePagina } from "./mencoes.js?edicao=1";
+import { grafias, procurarGrafias } from "./grafias.js?edicao=1";
 import {
+  aoDigitarMenor,
+  aoEnter,
   apagarNaBorda,
   editavel,
+  ehComando,
   palavraEm,
+  trocaPreservandoCodigos,
   selecaoNaFaixa,
   foraDeLinhaEscondida,
   indiceDaPosicao,
   iniciosDasLinhas,
+  linhaDoIndice,
+  moverLinha,
   posicaoNaFaixa,
   vizinhaEditavel,
-} from "./cursor_pareado.js?edicao=30";
-import { caractereMeta, metaDePontos, nomesPontos, traduzir, unicodeDaCela } from "./motor.js?edicao=26";
+} from "./cursor_pareado.js?edicao=42";
+import { nomesPontos, traduzir, unicodeDaCela } from "./motor.js?edicao=28";
 import {
   apararFim,
   centrarFisico,
   centrarPorEspacos,
-  converter,
   dividirLinhas,
-  expandirTab,
-  paraDos,
-  paraWindows,
   quadrinho,
-} from "./edicao.js";
+} from "./edicao.js?edicao=2";
 
-const CHAVE = "braille-facil-editor-v1";
-const RECENTES = "braille-facil-recentes";
+const CHAVE = "brauna-editor-v1";
+// Nome com que o texto e as opções ficavam guardados no navegador até 26/11/2026. Na primeira
+// abertura depois disso, o que estava lá passa para CHAVE (ver migrarChave).
+const CHAVE_ANTERIOR = "braille-facil-editor-v1";
 const $ = (id) => document.getElementById(id);
 
 const estado = {
@@ -38,17 +50,22 @@ const estado = {
   persistTimer: 0,
   tituloTimer: 0,
   fonte: 22,
-  dicionario: null,
-  inibidas: new Set(),
-  perkins: [0, 0, 0, 0, 0, 0],
-  atualizacaoAuto: false,
 };
 
 function semAcento(texto) {
   return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-function opcoes() {
+// O formato declarado nos comentários do começo do arquivo (<*** 28 linhas x 34 caracteres>,
+// <*** com interponto>...) vale sobre a configuração: cada livro traz o seu.
+// `texto`: o de outra parte aberta (abas); sem ele, o do editor.
+function formatoDoTexto(texto = $("texto").value) {
+  return formatoDoArquivo(texto.slice(0, 4000).split("\n"));
+}
+
+function opcoes(texto) {
+  const arquivo = formatoDoTexto(texto);
+  const interponto = arquivo.interponto ?? $("interponto").checked;
   return {
     codigo: $("codigo").value,
     matematica: $("matematica").checked,
@@ -59,11 +76,11 @@ function opcoes() {
     comTitulo: $("com-titulo").checked,
     tiraBrancas: $("tira-brancas").checked,
     numeracao: Number($("numeracao").value) || 0,
-    colunasPadrao: Number($("colunas-padrao").value) || 34,
-    linhasPadrao: Number($("linhas-padrao").value) || 28,
+    colunasPadrao: arquivo.colunas || Number($("colunas-padrao").value) || 34,
+    linhasPadrao: arquivo.linhas || Number($("linhas-padrao").value) || 28,
     autoFormata: $("auto-formata").checked,
-    silabas: $("silabas-padrao").checked,
-    interponto: $("interponto").checked ? true : null,
+    silabas: arquivo.silabas ?? $("silabas-padrao").checked,
+    interponto: interponto ? true : null,
   };
 }
 
@@ -149,8 +166,11 @@ function grade(dots) {
 function atualizarStatus() {
   const cursor = posicao();
   const linha = cursor.texto;
-  $("st-lin").textContent = `Lin: ${cursor.linha + 1}`;
-  $("st-col").textContent = `Col: ${cursor.coluna + 1}`;
+  // Lin e Col são os da página braille (linhaNoStatus), não os do texto.
+  if (!pareado.linhaNaPagina) {
+    $("st-lin").textContent = `Lin: ${cursor.linha + 1}`;
+    $("st-col").textContent = `Col: ${cursor.coluna + 1}`;
+  }
   $("st-sel").textContent = `Sel: ${cursor.selecionados} | ${cursor.total}`;
   $("st-doc").textContent = estado.nome;
   const comando = classificar(linha);
@@ -168,7 +188,8 @@ function atualizarStatus() {
       $("st-car").textContent = "";
     }
   }
-  document.title = estado.sujo ? `* ${estado.nome} — Braille Fácil` : `${estado.nome} — Braille Fácil`;
+  document.title = estado.sujo ? `* ${estado.nome} — Braúna` : `${estado.nome} — Braúna`;
+  $("abas").children[partes.atual]?.classList.toggle("suja", estado.sujo);
   return cursor;
 }
 
@@ -217,8 +238,48 @@ function janelaPareada() {
         colocarCursorPareado();
       },
     });
+    // A largura da vista decide o tamanho do braille; ela só é lida quando muda.
+    new ResizeObserver(() => {
+      pareado.largura = $("pareada").clientWidth;
+      if (tamanhoDoBraille()) posicionarCursorPareado(false);
+    }).observe($("pareada"));
   }
   return pareado.janela;
+}
+
+// O maior braille que cabe sem desalinhar da tinta: uma linha inteira de celas (as colunas da
+// página) na metade do braille, e os pontos dentro da altura da faixa, que é a mesma da tinta.
+// As proporções da cela (largura e altura dos pontos) vêm da própria fonte, medidas num canvas.
+// Devolve true quando o tamanho mudou.
+const FONTE_BRAILLE = '"Segoe UI Symbol", "Segoe UI", sans-serif';
+let proporcoesDaCela = null;
+
+function tamanhoDoBraille() {
+  const raiz = $("pareada");
+  const largura = pareado.largura ?? raiz.clientWidth;
+  if (!largura) return false;
+  if (!proporcoesDaCela) {
+    const pincel = document.createElement("canvas").getContext("2d");
+    pincel.font = `100px ${FONTE_BRAILLE}`;
+    const medida = pincel.measureText("\u283f");
+    proporcoesDaCela = { cela: medida.width / 100, pontos: (medida.actualBoundingBoxAscent + medida.actualBoundingBoxDescent) / 100 };
+  }
+  const { cela, pontos } = proporcoesDaCela;
+  if (!cela || !pontos) return false;
+  const colunas = pareado.formato?.colunas || 34;
+  // Metade da vista, menos o recuo do lado braille (14px), a borda do meio e uma folga.
+  const porLargura = (largura / 2 - 18) / (colunas * cela);
+  // Os pontos ocupam até 86% da altura da faixa: sobra espaço para a seleção.
+  const porAltura = (janelaPareada().alturaFaixa() * 0.86) / pontos;
+  // E nunca maior que a fonte da tela (a da tinta): numa tela larga o braille crescia até o
+  // dobro da tinta e o lado da tinta ficava pequeno. Para aumentar os dois, Configurar > Fonte.
+  const teto = estado.fonte || 22;
+  const valor = `${Math.max(10, Math.floor(Math.min(porLargura, porAltura, teto) * 2) / 2)}px`;
+  if (raiz.style.getPropertyValue("--fonte-braille") === valor) return false;
+  raiz.style.setProperty("--fonte-braille", valor);
+  // A largura da cela muda: o cursor, a seleção e o clique no braille medem de novo.
+  pareado.medidas = null;
+  return true;
 }
 
 function reconstruirPareado() {
@@ -228,6 +289,8 @@ function reconstruirPareado() {
   const formato = formatar(linhas, op, false, { semVista: true });
   const janela = janelaPareada();
   pareado.faixas = montarFaixas(linhas, formato, op);
+  marcarGrifos(linhas, pareado.faixas);
+  pareado.linhaNaPagina = contarLinhasNasPaginas(pareado.faixas);
   pareado.texto = area.value;
   pareado.inicios = iniciosDasLinhas(area.value);
   pareado.sujo = false;
@@ -236,7 +299,626 @@ function reconstruirPareado() {
   pareado.sujoTotal = false;
   // O desenho fica para posicionarCursorPareado, que sabe para onde a tela vai.
   pareado.formato = { colunas: formato.colunas, altura: formato.altura, paginas: formato.paginas, avisos: formato.avisos || [] };
+  pareado.estrutura = formato.estrutura || [];
+  pareado.paginacao = formato;
+  atualizarPaginasCurtas(op);
+  tamanhoDoBraille();
   agendarTitulo();
+  agendarNumeracao();
+  agendarSumario();
+  agendarContagemDeErros();
+}
+
+// Aviso de redistribuir (finalizar.js, paginasEsvaziadas). Compara a página que cada <P> fecha
+// com a da reconstrução anterior; texto aberto agora ou opções mudadas recomeçam a conta. Fica
+// numa faixa acima das páginas, sem interromper a digitação.
+function atualizarPaginasCurtas(op) {
+  const quebras = paginasAntesDasQuebras(pareado.estrutura);
+  const chave = JSON.stringify(op);
+  const comBase = !pareado.semBase && pareado.chaveDasQuebras === chave;
+  pareado.paginasCurtas = comBase ? paginasEsvaziadas(pareado.quebras, quebras, pareado.paginasCurtas) : new Set();
+  pareado.quebras = quebras;
+  pareado.chaveDasQuebras = chave;
+  pareado.semBase = false;
+  mostrarAvisoDePaginas();
+}
+
+function paginasCurtas() {
+  return [...(pareado.paginasCurtas || [])].sort((a, b) => a - b).map((k) => pareado.quebras[k]).filter(Boolean);
+}
+
+function mostrarAvisoDePaginas() {
+  const aviso = $("aviso-paginas");
+  const curtas = paginasCurtas();
+  if (!curtas.length) {
+    aviso.hidden = true;
+    return;
+  }
+  const nome = (quebra) => pareado.estrutura[quebra.pagina]?.numeroTexto || String(quebra.pagina + 1);
+  let texto;
+  if (curtas.length === 1) {
+    const [quebra] = curtas;
+    texto = `A página ${nome(quebra)} ficou com ${quebra.usadas} de ${quebra.cabem} linhas antes de uma quebra <P>.`;
+  } else {
+    const nomes = curtas.map(nome);
+    texto = `As páginas ${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]} ficaram com menos da metade das linhas antes de uma quebra <P>.`;
+  }
+  texto += " As quebras gravadas não se movem sozinhas: as páginas precisam ser redistribuídas.";
+  const alvo = aviso.querySelector(".texto-aviso");
+  if (alvo.textContent !== texto) alvo.textContent = texto;
+  aviso.hidden = false;
+}
+
+// "Ver": leva o cursor ao fim da próxima página curta (depois da do cursor; volta ao começo).
+function irParaPaginaCurta() {
+  const curtas = paginasCurtas();
+  if (!curtas.length) return;
+  const atual = pareado.faixas[pareado.cursorFaixa]?.pagina ?? -1;
+  const alvo = curtas.find((quebra) => quebra.pagina > atual) ?? curtas[0];
+  const quebra = pareado.faixas.findIndex((faixa) => faixa.tipo === "quebra" && faixa.pagina === alvo.pagina + 1);
+  const faixa = quebra >= 0 ? vizinhaVisivel(quebra, -1) : null;
+  if (faixa == null) return;
+  $("texto").focus({ preventScroll: true });
+  irParaIndice(indiceDaPosicao(pareado.faixas, pareado.inicios, pareado.texto, { faixa, coluna: (pareado.faixas[faixa].tinta || "").length }));
+  atualizarStatus();
+  posicionarCursorPareado(true);
+}
+
+// ---------- Partes do livro abertas juntas, em abas (partes.js) ----------
+// Abrir vários arquivos de uma vez põe cada um numa aba, na ordem das partes. O editor mostra
+// uma parte por vez; as outras ficam guardadas aqui (texto, "não salvo", cursor e rolagem).
+// Com uma parte só, `abas` fica vazia e o editor é o de sempre.
+// O <t+N> de cada parte é acertado sozinho a partir da última página da anterior, e o que
+// mudou aparece na faixa de aviso. `ultimas[i]`: a última página já conhecida da parte i.
+const partes = { abas: [], atual: 0, ultimas: [], chave: "", timer: 0, trocas: new Map() };
+
+function rotuloDaAba(aba) {
+  const numero = numeroDaParte(aba.nome);
+  return numero != null ? `Parte ${numero}` : aba.nome.replace(/\.txt$/i, "");
+}
+
+function guardarAba() {
+  const aba = partes.abas[partes.atual];
+  if (!aba) return;
+  const area = $("texto");
+  if (aba.texto !== area.value) partes.ultimas[partes.atual] = null;
+  Object.assign(aba, {
+    texto: area.value,
+    nome: estado.nome,
+    sujo: estado.sujo,
+    selecao: [area.selectionStart, area.selectionEnd],
+    rolagem: $("pareada").scrollTop,
+  });
+}
+
+function carregarAba(indice) {
+  const aba = partes.abas[indice];
+  partes.atual = indice;
+  const area = $("texto");
+  area.value = aba.texto;
+  estado.nome = aba.nome;
+  estado.sujo = aba.sujo;
+  pareado.semBase = true;
+  troca.antes = null;
+  troca.depois = null;
+  if (aba.selecao) {
+    const [de, ate] = aba.selecao.map((valor) => Math.min(valor, area.value.length));
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(de, ate);
+    pareado.ultimoIndice = ate;
+  } else {
+    irAoInicio();
+  }
+  desenhar();
+  if (aba.rolagem != null) $("pareada").scrollTop = aba.rolagem;
+  desenharAbas();
+}
+
+function trocarAba(indice) {
+  if (indice === partes.atual || !partes.abas[indice]) return;
+  guardarAba();
+  // A parte que sai pode ter mudado de tamanho: as seguintes são acertadas antes de abrir outra.
+  numerarAbas({ saindo: true });
+  carregarAba(indice);
+  agendarPersistir();
+}
+
+function desenharAbas() {
+  const barra = $("abas");
+  barra.hidden = partes.abas.length < 2;
+  if (barra.hidden) {
+    barra.replaceChildren();
+    return;
+  }
+  barra.replaceChildren(
+    ...partes.abas.map((aba, indice) => {
+      const botao = document.createElement("button");
+      botao.type = "button";
+      botao.setAttribute("role", "tab");
+      botao.setAttribute("aria-selected", String(indice === partes.atual));
+      botao.className = "aba";
+      botao.classList.toggle("suja", indice === partes.atual ? estado.sujo : aba.sujo);
+      botao.textContent = rotuloDaAba(aba);
+      botao.title = `${aba.nome}${aba.sujo ? " (não salvo)" : ""}`;
+      botao.addEventListener("click", () => trocarAba(indice));
+      return botao;
+    }),
+  );
+}
+
+async function abrirArquivos(lista) {
+  const arquivos = ordenarPartes([...lista], (arquivo) => arquivo.name);
+  const textos = await Promise.all(arquivos.map(lerArquivo));
+  partes.ultimas = [];
+  partes.trocas = new Map();
+  mostrarAvisoDePartes();
+  if (arquivos.length === 1) {
+    partes.abas = [];
+    partes.atual = 0;
+    $("texto").value = textos[0];
+    pareado.semBase = true;
+    estado.nome = arquivos[0].name;
+    estado.sujo = false;
+    desenharAbas();
+    irAoInicio();
+    desenhar();
+  } else {
+    partes.abas = arquivos.map((arquivo, indice) => ({ nome: arquivo.name, texto: textos[indice], sujo: false }));
+    carregarAba(0);
+    numerarAbas();
+  }
+  persistir();
+}
+
+function paginarTexto(texto) {
+  return formatar(texto.split("\n"), opcoes(texto), false, { semVista: true }).estrutura || [];
+}
+
+// Depois de cada paginação do editor: se a última página da parte aberta mudou, as seguintes
+// são acertadas (com uma pausa, para não paginar a cada tecla).
+function agendarNumeracao() {
+  if (partes.abas.length < 2) return;
+  const ultima = ultimaPagina(pareado.estrutura);
+  const inicio = linhaDoInicio(linhasDoTexto());
+  const declarado = inicio >= 0 ? linhasDoTexto()[inicio] : null;
+  const marca = `${ultima}|${declarado}`;
+  if (partes.marcaAtual === marca) return;
+  partes.marcaAtual = marca;
+  window.clearTimeout(partes.timer);
+  partes.timer = window.setTimeout(numerarAbas, 700);
+}
+
+// Acerta o <t+N> de todas as partes e avisa o que mudou. Na parte aberta, a linha do <t+N>
+// não é mexida enquanto o cursor estiver nela (a pessoa pode estar digitando), a não ser ao sair
+// da aba.
+function numerarAbas({ saindo = false } = {}) {
+  window.clearTimeout(partes.timer);
+  if (partes.abas.length < 2) return;
+  const area = $("texto");
+  const atual = partes.atual;
+  guardarAba();
+  const chave = JSON.stringify(opcoes(""));
+  if (chave !== partes.chave) {
+    partes.ultimas = [];
+    partes.chave = chave;
+  }
+  if (!pareado.sujo && pareado.texto === area.value) partes.ultimas[atual] = ultimaPagina(pareado.estrutura);
+  const linhaAtual = linhaDoInicio(area.value.split("\n"));
+  if (!saindo && linhaAtual >= 0 && document.activeElement === area && posicao().linha === linhaAtual) return;
+  const numeros = partes.abas.map((aba) => numeroDaParte(aba.nome));
+  const conta = numerarPartes(partes.abas.map((aba) => aba.texto), paginarTexto, partes.ultimas, numeros);
+  partes.ultimas = conta.ultimas;
+  if (!conta.trocas.length) return;
+  for (const { indice, linha, de, para } of conta.trocas) {
+    const aba = partes.abas[indice];
+    aba.texto = conta.textos[indice];
+    aba.sujo = true;
+    const anterior = partes.trocas.get(indice);
+    partes.trocas.set(indice, { de: anterior ? anterior.de : de, para });
+    if (indice === atual) trocarNoEditor(aba.texto, linha);
+  }
+  for (const [indice, troca] of partes.trocas) if (troca.de === troca.para) partes.trocas.delete(indice);
+  desenharAbas();
+  mostrarAvisoDePartes();
+  agendarPersistir();
+}
+
+// A parte aberta recebeu um <t+N> novo: troca o texto sem tirar o cursor do lugar.
+function trocarNoEditor(texto, linha) {
+  const area = $("texto");
+  const antes = area.value;
+  const { selectionStart: de, selectionEnd: ate } = area;
+  const inicio = iniciosDasLinhas(antes)[linha + 1] ?? antes.length;
+  const passo = texto.length - antes.length;
+  area.value = texto;
+  area.setSelectionRange(de >= inicio ? de + passo : de, ate >= inicio ? ate + passo : ate);
+  estado.sujo = true;
+  pareado.sujo = true;
+  desenharModoPareado(false);
+  atualizarStatus();
+}
+
+function mostrarAvisoDePartes() {
+  const aviso = $("aviso-partes");
+  const trocas = [...partes.trocas].sort((a, b) => a[0] - b[0]);
+  if (!trocas.length || partes.abas.length < 2) {
+    aviso.hidden = true;
+    return;
+  }
+  const itens = trocas.map(([indice, { de, para }], ordem) => `${rotuloDaAba(partes.abas[indice])} ${ordem ? "na" : "agora começa na página"} ${para} (era ${de})`);
+  const lista = itens.length === 1 ? itens[0] : `${itens.slice(0, -1).join("; ")} e ${itens[itens.length - 1]}`;
+  aviso.querySelector(".texto-aviso").textContent =
+    `Numeração das partes acertada: ${lista}. Cada parte começa na primeira página ímpar depois da última página da anterior. As partes mudadas ficam como não salvas.`;
+  aviso.hidden = false;
+}
+
+function salvarTodas() {
+  if (partes.abas.length < 2) {
+    salvar();
+    return;
+  }
+  corrigirAntesDeGravar({ todas: true });
+  guardarAba();
+  for (const aba of partes.abas) {
+    if (!aba.sujo) continue;
+    baixar(aba.nome.endsWith(".txt") ? aba.nome : `${aba.nome}.txt`, aba.texto, "text/plain;charset=utf-8");
+    aba.sujo = false;
+  }
+  estado.sujo = false;
+  desenharAbas();
+  desenhar();
+  persistir();
+}
+
+// ---------- Correções gravadas no texto ----------
+// Quebras forçadas (quebras.js) e sumário (sumario.js). O texto de cada parte, na ordem do
+// livro: com as partes abertas em abas, todas; senão, só o texto aberto.
+function textosDoLivro() {
+  if (partes.abas.length < 2) return [$("texto").value];
+  guardarAba();
+  return partes.abas.map((aba) => aba.texto);
+}
+
+function paginarLinhas(linhas) {
+  return formatar(linhas, opcoes(linhas.join("\n")), false, { semVista: true }).estrutura || [];
+}
+
+// Troca o texto de uma parte. Na parte aberta, a troca entra no Ctrl+Z (comDesfazer) ou mantém o
+// cursor onde está (troca pequena, como um número do sumário).
+function trocarTextoDaParte(indice, texto, { comDesfazer = false, linha = 0 } = {}) {
+  const multi = partes.abas.length >= 2;
+  if (!multi || indice === partes.atual) {
+    if (comDesfazer) trocarTextoComDesfazer(texto);
+    else trocarNoEditor(texto, linha);
+    if (multi) Object.assign(partes.abas[partes.atual], { texto, sujo: true });
+    return;
+  }
+  Object.assign(partes.abas[indice], { texto, sujo: true });
+  partes.ultimas[indice] = null;
+}
+
+// Antes de gravar o .txt, finalizar ou gerar a tinta: grava as quebras forçadas (o BF vai ler o
+// livro e tem de quebrar igual), acerta a numeração das partes e o sumário, e avisa o que mudou.
+function corrigirAntesDeGravar({ todas = false } = {}) {
+  const multi = partes.abas.length >= 2;
+  const textos = textosDoLivro();
+  let quebras = 0;
+  let pendentes = 0;
+  textos.forEach((texto, indice) => {
+    if (multi && !todas && indice !== partes.atual) return;
+    const resultado = forcarQuebras(texto.split("\n"), opcoes(texto));
+    pendentes += resultado.pendentes.length;
+    if (!resultado.inseridas.length) return;
+    quebras += resultado.inseridas.length;
+    trocarTextoDaParte(indice, resultado.linhas.join("\n"), { comDesfazer: true });
+  });
+  if (multi) numerarAbas({ saindo: true });
+  const trocas = acertarSumarioAgora();
+  if (multi) desenharAbas();
+  mostrarCorrecoes({ quebras, pendentes, trocas });
+  return { quebras, pendentes, trocas };
+}
+
+// Acerta os números das entradas ancoradas do sumário, em todas as partes abertas. Com
+// `esperarCursor`, não mexe na linha onde o cursor está (a pessoa pode estar digitando nela):
+// a troca fica para a próxima vez.
+function acertarSumarioAgora({ esperarCursor = false } = {}) {
+  const textos = textosDoLivro();
+  if (!textos.some((texto) => texto.includes("<*** sumário S"))) return [];
+  const resultado = acertarSumario(textos.map((texto) => texto.split("\n")), paginarLinhas);
+  if (!resultado.trocas.length) return [];
+  const atual = partes.abas.length >= 2 ? partes.atual : 0;
+  const naLinhaDoCursor = (troca) => troca.parte === atual && troca.linha === posicao().linha;
+  if (esperarCursor && document.activeElement === $("texto") && resultado.trocas.some(naLinhaDoCursor)) return [];
+  for (const parte of new Set(resultado.trocas.map((troca) => troca.parte))) {
+    const primeira = resultado.trocas.find((troca) => troca.parte === parte).linha;
+    trocarTextoDaParte(parte, resultado.textos[parte].join("\n"), { linha: primeira });
+  }
+  if (partes.abas.length >= 2) desenharAbas();
+  agendarPersistir();
+  return resultado.trocas;
+}
+
+// Depois de cada paginação: se as páginas mudaram, o sumário é conferido (com uma pausa, para
+// não paginar o livro inteiro a cada tecla).
+const sumarioVivo = { timer: 0, marca: "" };
+function agendarSumario() {
+  const texto = $("texto").value;
+  const outras = partes.abas.length >= 2 && partes.abas.some((aba, indice) => indice !== partes.atual && aba.texto.includes("<*** sumário S"));
+  if (!outras && !texto.includes("<*** sumário S")) return;
+  const marca = `${partes.atual}|${pareado.estrutura.length}|${texto.length}`;
+  if (marca === sumarioVivo.marca) return;
+  window.clearTimeout(sumarioVivo.timer);
+  sumarioVivo.timer = window.setTimeout(() => {
+    sumarioVivo.marca = marca;
+    const trocas = acertarSumarioAgora({ esperarCursor: true });
+    if (trocas.length) {
+      sumarioVivo.marca = "";
+      mostrarCorrecoes({ trocas });
+    }
+  }, 1000);
+}
+
+function mostrarCorrecoes({ quebras = 0, pendentes = 0, trocas = [] } = {}) {
+  const frases = [];
+  if (quebras) {
+    frases.push(`${quebras === 1 ? "Uma quebra forçada foi gravada" : `${quebras} quebras forçadas foram gravadas`} no texto (palavra que o BF separaria deixando uma letra sozinha ou com hífen na última linha).`);
+  }
+  if (pendentes) {
+    frases.push(`${pendentes === 1 ? "Um corte não pôde ser corrigido sozinho" : `${pendentes} cortes não puderam ser corrigidos sozinhos`}: veja na revisão.`);
+  }
+  if (trocas.length) {
+    const rotulo = (troca) => (partes.abas.length >= 2 ? `${rotuloDaAba(partes.abas[troca.parte])}: ` : "");
+    const lista = trocas.slice(0, 4).map((troca) => `${rotulo(troca)}“${troca.titulo.slice(0, 30)}” ${troca.de} → ${troca.para}`).join("; ");
+    frases.push(`Sumário acertado: ${lista}${trocas.length > 4 ? ` e mais ${trocas.length - 4}` : ""}.`);
+  }
+  if (!frases.length) return;
+  const aviso = $("aviso-correcoes");
+  // Só a gravação das quebras entra no Ctrl+Z; o número do sumário segue a página do título.
+  aviso.querySelector(".texto-aviso").textContent = `${frases.join(" ")}${quebras ? " Ctrl+Z desfaz as quebras." : ""}`;
+  $("aviso-correcoes-ver").hidden = !quebras && !pendentes;
+  aviso.hidden = false;
+}
+
+// Revisão > Gravar quebras forçadas: o mesmo que acontece ao salvar, sem salvar.
+function gravarQuebrasForcadas() {
+  const { quebras, pendentes } = corrigirAntesDeGravar({ todas: true });
+  if (!quebras && !pendentes) {
+    avisar("Quebras forçadas", "Nenhuma palavra fica separada deixando uma letra sozinha nem com hífen na última linha da página: não há quebra a gravar.");
+  }
+}
+
+// Revisão > Ligar sumário aos títulos: grava as âncoras das entradas que ainda não têm.
+function ligarSumarioAgora() {
+  const textos = textosDoLivro();
+  const resultado = ligarSumario(textos.map((texto) => texto.split("\n")), paginarLinhas);
+  resultado.textos.forEach((linhas, indice) => {
+    const texto = linhas.join("\n");
+    if (texto !== textos[indice]) trocarTextoDaParte(indice, texto, { comDesfazer: true });
+  });
+  if (partes.abas.length >= 2) desenharAbas();
+  const trocas = acertarSumarioAgora();
+  const abertas = partes.abas.length >= 2 ? `com as ${partes.abas.length} partes abertas` : "só neste texto";
+  const ligadas = resultado.ligadas.length;
+  const soltas = resultado.soltas.length;
+  const frases = [
+    ligadas
+      ? `${ligadas} ${ligadas === 1 ? "entrada foi ligada" : "entradas foram ligadas"} ao título (âncoras <*** sumário S… ***> e <*** título S… ***>).`
+      : "Nenhuma entrada nova foi ligada.",
+  ];
+  if (soltas) {
+    frases.push(`${soltas} ${soltas === 1 ? "entrada ficou solta" : "entradas ficaram soltas"}: o título não foi achado (escrito diferente no corpo, ou numa parte que não está aberta) ou está longe da página que o sumário diz.`);
+  }
+  if (trocas.length) frases.push(`${trocas.length} ${trocas.length === 1 ? "número foi acertado" : "números foram acertados"}.`);
+  frases.push(`Os títulos foram procurados ${abertas}. Ctrl+Z desfaz na parte aberta.`);
+  avisar("Ligar sumário aos títulos", frases.join(" "));
+}
+
+// Página de cada título ancorado em todas as partes abertas (para a revisão conferir o sumário
+// desta parte com títulos de outras). Guardado por texto, para não paginar o livro a cada revisão.
+const titulosGuardados = new Map();
+function titulosDoLivro() {
+  if (partes.abas.length < 2) return null;
+  guardarAba();
+  const mapa = new Map();
+  partes.abas.forEach((aba, indice) => {
+    if (!aba.texto.includes("<*** título S")) return;
+    let guardado = titulosGuardados.get(indice);
+    if (!guardado || guardado.texto !== aba.texto) {
+      const linhas = aba.texto.split("\n");
+      const estrutura = paginarLinhas(linhas);
+      const paginaDe = new Map();
+      estrutura.forEach((pagina, numero) => {
+        for (const item of pagina.corpo) if (item.origem != null && !paginaDe.has(item.origem)) paginaDe.set(item.origem, numero);
+      });
+      const titulos = new Map();
+      for (const [id, { linha }] of titulosAncorados([linhas])) {
+        for (let alvo = linha; alvo <= linha + 12; alvo += 1) {
+          if (!paginaDe.has(alvo)) continue;
+          const rotulo = estrutura[paginaDe.get(alvo)].numeroTexto;
+          if (/^\d+$/.test(rotulo || "")) titulos.set(id, Number(rotulo));
+          break;
+        }
+      }
+      guardado = { texto: aba.texto, titulos };
+      titulosGuardados.set(indice, guardado);
+    }
+    for (const [id, pagina] of guardado.titulos) if (!mapa.has(id)) mapa.set(id, pagina);
+  });
+  return mapa;
+}
+
+// ---------- Menções de página ----------
+const mencoes = { achadas: [] };
+
+function abrirMencoes() {
+  const achadas = mencoesDePagina(linhasDoTexto());
+  const paginaDaLinha = new Map();
+  if (!pareado.sujo && pareado.texto === $("texto").value) {
+    for (const faixa of pareado.faixas || []) {
+      if (faixa.linha != null && !paginaDaLinha.has(faixa.linha)) paginaDaLinha.set(faixa.linha, pareado.estrutura[faixa.pagina]?.numeroTexto);
+    }
+  }
+  const porTipo = {};
+  for (const item of achadas) porTipo[item.tipo] = (porTipo[item.tipo] || 0) + 1;
+  const onde = partes.abas.length >= 2 ? "nesta parte" : "no texto";
+  $("mencoes-resumo").textContent = achadas.length
+    ? `${achadas.length} ${achadas.length === 1 ? "menção" : "menções"} ${onde} (${Object.entries(porTipo).map(([tipo, total]) => `${tipo}: ${total}`).join("; ")}). No braille a paginação é outra: confira cada uma.`
+    : `Nenhuma menção a página ${onde}.`;
+  const lista = $("mencoes-lista");
+  lista.replaceChildren();
+  achadas.forEach((item, indice) => {
+    const li = document.createElement("li");
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "item-revisao aviso";
+    botao.dataset.indice = String(indice);
+    const local = document.createElement("span");
+    local.className = "revisao-onde";
+    const pagina = paginaDaLinha.get(item.linha);
+    local.textContent = `${item.tipo} · ${pagina ? `pág. ${pagina} · ` : ""}linha ${item.linha + 1}`;
+    const contexto = document.createElement("span");
+    contexto.className = "revisao-detalhe";
+    const posicaoNoContexto = item.contexto.indexOf(item.trecho);
+    if (posicaoNoContexto >= 0) {
+      const marca = document.createElement("mark");
+      marca.textContent = item.trecho;
+      contexto.append(item.contexto.slice(0, posicaoNoContexto), marca, item.contexto.slice(posicaoNoContexto + item.trecho.length));
+    } else contexto.textContent = item.contexto;
+    botao.append(local, contexto);
+    li.append(botao);
+    lista.append(li);
+  });
+  mencoes.achadas = achadas;
+  if (!$("mencoes").open) $("mencoes").show();
+}
+
+// Com as partes abertas juntas, a revisão também confere o título do cabeçalho (o da 1ª parte)
+// e se falta alguma parte antes desta.
+function extrasDasPartes() {
+  if (partes.abas.length < 2) return {};
+  const extras = {};
+  if (partes.atual > 0) extras.titulo = tituloDaParte(partes.abas[0].texto.split("\n"))?.texto;
+  const numero = numeroDaParte(estado.nome);
+  if (numero != null) {
+    const abertas = partes.abas.map((aba) => numeroDaParte(aba.nome)).filter((valor) => valor != null);
+    const antes = Math.max(0, ...abertas.filter((valor) => valor < numero));
+    extras.faltam = [];
+    for (let falta = antes + 1; falta < numero; falta += 1) extras.faltam.push(falta);
+  }
+  return { partes: extras, titulos: titulosDoLivro() };
+}
+
+// ---------- Erros na barra de baixo ----------
+// A revisão roda sozinha, com uma pausa depois da digitação, reaproveitando a paginação do
+// editor; o número de erros fica na barra de baixo e o clique abre a revisão.
+const contagemDeErros = { timer: 0 };
+
+function revisarAtual() {
+  const extras = { nomeArquivo: estado.nome, ...extrasDasPartes() };
+  if (!pareado.sujo && pareado.texto === $("texto").value && pareado.paginacao) {
+    extras.paginacao = pareado.paginacao;
+    extras.faixas = pareado.faixas;
+  }
+  return revisar(linhasDoTexto(), opcoes(), extras);
+}
+
+function agendarContagemDeErros() {
+  window.clearTimeout(contagemDeErros.timer);
+  contagemDeErros.timer = window.setTimeout(contarErros, 1200);
+}
+
+function contarErros() {
+  const botao = $("st-revisao");
+  if (!$("texto").value.trim()) {
+    botao.hidden = true;
+    return;
+  }
+  const { erros, avisos } = revisarAtual().resumo;
+  const nomeAvisos = `${avisos} ${avisos === 1 ? "aviso" : "avisos"}`;
+  botao.textContent = erros
+    ? `⚠ ${erros} ${erros === 1 ? "erro encontrado" : "erros encontrados"}`
+    : `✓ Nenhum erro${avisos ? ` · ${nomeAvisos}` : ""}`;
+  botao.title = `${erros} ${erros === 1 ? "erro" : "erros"} e ${nomeAvisos}. Clique para abrir a revisão.`;
+  botao.classList.toggle("com-erros", erros > 0);
+  botao.hidden = false;
+}
+
+// Número de cada faixa dentro da sua página braille, contando o cabeçalho, as linhas de texto
+// e as linhas em branco (o que vai para o papel). Comando, comentário e quebra não são linha:
+// ficam com o número da linha braille que vem logo depois deles.
+function contarLinhasNasPaginas(faixas) {
+  const numeros = new Array(faixas.length);
+  let pagina = null;
+  let contadas = 0;
+  faixas.forEach((faixa, indice) => {
+    if (faixa.pagina !== pagina) {
+      pagina = faixa.pagina;
+      contadas = 0;
+    }
+    const linhaBraille = faixa.tipo === "texto" || faixa.tipo === "branco" || faixa.tipo === "cabecalho";
+    if (linhaBraille) contadas += 1;
+    numeros[indice] = linhaBraille ? contadas : contadas + 1;
+  });
+  return numeros;
+}
+
+function linhaNoStatus() {
+  const indice = pareado.cursorFaixa;
+  if (indice == null || !pareado.linhaNaPagina) return;
+  $("st-lin").textContent = `Lin: ${pareado.linhaNaPagina[indice]}`;
+  $("st-col").textContent = `Col: ${(pareado.cursorColuna ?? 0) + 1}`;
+}
+
+// Grifo no editor: o "*" (e o "$" do grifo duplo) fica mais claro e o que está entre eles
+// aparece em negrito; no grifo duplo "$*", em negrito e itálico. A tinta de cada faixa ganha
+// `estilos`, um código por coluna (1 marca, 2 negrito, 3 negrito e itálico), com o mesmo
+// pareamento de asteriscos da versão tinta (tinta.js, parearGrifos).
+function marcarGrifos(linhas, faixas) {
+  const fixas = marcasPorLinha(linhas).map((marcas) => marcas.includes("F-"));
+  const { pares } = parearGrifos(linhas, fixas);
+  if (!pares.length) return;
+  const porLinha = new Map();
+  const daLinha = (numero) => {
+    let codigos = porLinha.get(numero);
+    if (!codigos) {
+      codigos = new Uint8Array(linhas[numero].length);
+      porLinha.set(numero, codigos);
+    }
+    return codigos;
+  };
+  for (const par of pares) {
+    for (const marca of [par.abre, par.fecha]) daLinha(marca.linha).fill(1, marca.de, marca.ate);
+    const tipo = par.duplo ? 3 : 2;
+    for (let atual = par.abre.linha; atual <= par.fecha.linha; atual += 1) {
+      const codigos = daLinha(atual);
+      const de = atual === par.abre.linha ? par.abre.ate : 0;
+      const ate = atual === par.fecha.linha ? par.fecha.de : linhas[atual].length;
+      for (let coluna = de; coluna < ate; coluna += 1) if (!codigos[coluna]) codigos[coluna] = tipo;
+    }
+  }
+  for (const faixa of faixas) {
+    if (!faixa.trechos?.length || !faixa.tinta) continue;
+    let estilos = null;
+    for (const trecho of faixa.trechos) {
+      const codigos = porLinha.get(trecho.linha);
+      if (!codigos) continue;
+      estilos ??= new Uint8Array(faixa.tinta.length);
+      const fonte = linhas[trecho.linha];
+      let coluna = trecho.coluna;
+      for (let c = trecho.de; c < trecho.ate && coluna < trecho.fim; c += 1) {
+        const largura = fonte[c] === "\t" ? 4 : 1;
+        estilos.fill(codigos[c], coluna, Math.min(trecho.fim, coluna + largura));
+        coluna += largura;
+      }
+    }
+    if (!estilos || !estilos.some(Boolean)) continue;
+    // O hífen do corte, fora dos trechos, acompanha o grifo da palavra partida.
+    const ultima = estilos.length - 1;
+    if (faixa.tinta.endsWith("-") && !estilos[ultima] && estilos[ultima - 1] >= 2) estilos[ultima] = estilos[ultima - 1];
+    faixa.estilos = estilos;
+    faixa.estiloChave = estilos.join("");
+  }
 }
 
 // O título sai alguns instantes depois da última mudança: a situação dos códigos precisa
@@ -251,16 +933,30 @@ function atualizarTitulo() {
   if (!formato) return;
   const cursor = posicao();
   const linhas = pareado.texto.slice(0, pareado.inicios[cursor.linha + 1] ?? pareado.texto.length).split("\n");
-  const situacao = resumo(preparar(linhas)[cursor.linha]);
+  const info = preparar(linhas)[cursor.linha];
+  const situacao = resumo(info);
   const pagina = (pareado.faixas[pareado.cursorFaixa]?.pagina ?? 0) + 1;
-  const partes = [];
-  if (!situacao.includes("×")) partes.push(`${formato.colunas}×${formato.altura}`);
-  partes.push(`página ${pagina} de ${formato.paginas}`);
-  if (situacao) partes.push(situacao);
-  // O original mostrava estas mensagens em caixas a cada compilação; aqui ficam no título.
-  if (formato.avisos.length) partes.push(`⚠ ${formato.avisos.length} ${formato.avisos.length === 1 ? "aviso" : "avisos"}`);
-  $("painel-titulo").textContent = partes.join(" · ");
+  const pedacos = [];
+  if (!situacao.includes("×")) pedacos.push(`${formato.colunas}×${formato.altura}`);
+  pedacos.push(`página ${pagina} de ${formato.paginas}`);
+  if (situacao) pedacos.push(situacao);
+  // As mensagens da paginação ficam no título, sem caixas a cada mudança.
+  if (formato.avisos.length) pedacos.push(`⚠ ${formato.avisos.length} ${formato.avisos.length === 1 ? "aviso" : "avisos"}`);
+  $("painel-titulo").textContent = pedacos.join(" · ");
   $("painel-titulo").title = formato.avisos.map((aviso) => aviso.texto).join("\n");
+  paginacaoNoStatus(pagina - 1, info?.paginaTinta);
+}
+
+// Barra de baixo: o número da página do livro em braille (o do cabeçalho, romano nas páginas
+// iniciais; também no verso, que não imprime cabeçalho) e a página em tinta que vale na linha
+// do cursor (um <nnn> no meio da página braille já conta a partir dali).
+function paginacaoNoStatus(indice, paginaTinta) {
+  const pagina = pareado.estrutura?.[indice];
+  // Página sem numeração (<T->, antes da capa) fica com traço; a contagem corrida está no topo.
+  const braille = pagina?.numeroTexto || "—";
+  const tinta = paginaTinta || pagina?.paginaTinta;
+  $("st-pag-tinta").textContent = `Tinta: ${tinta ? String(tinta) : "—"}`;
+  $("st-pag-braille").textContent = `Braille: ${braille}`;
 }
 
 function posicaoPareada(indice) {
@@ -295,6 +991,8 @@ function pintarSelecaoPareada() {
   if (medidas) raiz.style.setProperty("--cela", `${medidas.braille}px`);
   janelaPareada().elementos().forEach((elemento, indice) => {
     const faixa = pareado.faixas[indice];
+    // Etiqueta de comandos fechados e traço de quebra não têm os dois lados.
+    if (!elemento.querySelector(".lado-tinta")) return;
     const selecao = selecaoNaFaixa(faixa, pareado.inicios, pareado.texto, de, ate);
     if (!selecao) return;
     const tinta = document.createElement("span");
@@ -338,12 +1036,15 @@ function posicionarCursorPareado(seguir) {
   const janela = janelaPareada();
   const posicao = posicaoPareada(indiceDoCursor());
   let alvo = posicao.faixa;
+  // Cursor numa linha de comando ou comentário: ela se abre (fechada, é só uma etiqueta).
+  janela.abrir(alvo);
   if (!janela.altura(alvo)) {
     alvo = vizinhaEditavel(pareado.faixas, posicao.faixa, 1) ?? vizinhaEditavel(pareado.faixas, posicao.faixa, -1);
   }
   if (pareado.cursorFaixa !== alvo) agendarTitulo();
   pareado.cursorFaixa = alvo;
   pareado.cursorColuna = posicao.coluna;
+  linhaNoStatus();
   // A posição da faixa vem da soma das alturas: rolar não depende de ela estar desenhada.
   if (seguir && alvo != null) {
     const topo = janela.topo(alvo);
@@ -394,12 +1095,15 @@ function medidasPareadas() {
 
 // Clique: na tinta pela coluna; no braille pela cela, que sabe de que letra veio.
 function indiceDoClique(evento, sobLetra = false) {
+  // Etiqueta de um código: o cursor não entra nele (a edição é pelo duplo clique).
+  if (evento.target.closest(".etiqueta")) return null;
   const linha = evento.target.closest(".faixa");
   if (!linha || linha.dataset.i == null) return null;
   const indice = Number(linha.dataset.i);
   const faixa = pareado.faixas[indice];
-  if (!editavel(faixa)) {
-    const vizinha = vizinhaEditavel(pareado.faixas, indice, 1) ?? vizinhaEditavel(pareado.faixas, indice, -1);
+  const quebraAberta = faixa?.tipo === "quebra" && faixa.linha != null;
+  if ((!editavel(faixa) && !quebraAberta) || !janelaPareada().altura(indice)) {
+    const vizinha = vizinhaVisivel(indice, 1) ?? vizinhaVisivel(indice, -1);
     if (vizinha == null) return null;
     return indiceDaPosicao(pareado.faixas, pareado.inicios, pareado.texto, { faixa: vizinha, coluna: 0 });
   }
@@ -421,12 +1125,50 @@ function indiceDoClique(evento, sobLetra = false) {
   return indiceDaPosicao(pareado.faixas, pareado.inicios, pareado.texto, { faixa: indice, coluna });
 }
 
+// Próxima faixa onde o cursor pode ficar, pulando o que não ocupa linha (os códigos fechados).
+function vizinhaVisivel(indice, passo) {
+  let proxima = vizinhaEditavel(pareado.faixas, indice, passo);
+  while (proxima != null && !janelaPareada().altura(proxima)) proxima = vizinhaEditavel(pareado.faixas, proxima, passo);
+  return proxima;
+}
+
+// Troca um trecho do texto pelo execCommand, que deixa a troca no desfazer do navegador.
+function trocarNoTexto(troca) {
+  const area = $("texto");
+  area.setSelectionRange(troca.de, troca.ate);
+  const feito = troca.texto ? document.execCommand("insertText", false, troca.texto) : document.execCommand("delete");
+  if (!feito) {
+    area.setRangeText(troca.texto, troca.de, troca.ate, "end");
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
 function teclaPareada(evento) {
   const area = $("texto");
   if (pareado.sujo || pareado.texto !== area.value) reconstruirPareado();
   const vertical = evento.key === "ArrowUp" || evento.key === "ArrowDown";
   if (!vertical) pareado.colunaAlvo = null;
+
+  // Backspace e Delete na borda de uma linha, também com Alt ou Ctrl (que apagariam a palavra
+  // e a quebra de linha junto): os códigos ao lado não mudam (ver apagarNaBorda).
+  if ((evento.key === "Backspace" || evento.key === "Delete") && area.selectionStart === area.selectionEnd && !area.readOnly) {
+    const passo = evento.key === "Backspace" ? -1 : 1;
+    const apagar = apagarNaBorda(pareado.faixas, pareado.inicios, pareado.texto, area.selectionStart, passo);
+    if (!apagar) return;
+    evento.preventDefault();
+    if (apagar.de === apagar.ate) return;
+    trocarNoTexto({ de: apagar.de, ate: apagar.ate, texto: "" });
+    cursorForaDoCodigo(apagar.cursor, passo);
+    return;
+  }
   if (evento.ctrlKey || evento.altKey || evento.metaKey) return;
+
+  // Código aberto pelo duplo clique: Enter fecha (sem abrir linha nova), Esc fecha desfazendo.
+  if ((evento.key === "Enter" || evento.key === "Escape") && pareado.codigoAberto && !evento.isComposing) {
+    evento.preventDefault();
+    fecharCodigo(evento.key === "Escape");
+    return;
+  }
 
   if (vertical || evento.key === "PageUp" || evento.key === "PageDown") {
     evento.preventDefault();
@@ -437,7 +1179,8 @@ function teclaPareada(evento) {
     const vezes = vertical ? 1 : Math.max(1, Math.floor($("pareada").clientHeight / alturaFaixa) - 2);
     let destino = atual.faixa;
     for (let i = 0; i < vezes; i += 1) {
-      const proxima = vizinhaEditavel(pareado.faixas, destino, passo);
+      // Pula o que não ocupa linha (comandos e comentários fechados), como no braille.
+      const proxima = vizinhaVisivel(destino, passo);
       if (proxima == null) break;
       destino = proxima;
     }
@@ -460,22 +1203,16 @@ function teclaPareada(evento) {
     return;
   }
 
-  if ((evento.key === "Backspace" || evento.key === "Delete") && area.selectionStart === area.selectionEnd) {
-    const passo = evento.key === "Backspace" ? -1 : 1;
-    const apagar = apagarNaBorda(pareado.faixas, pareado.inicios, pareado.texto, area.selectionStart, passo);
-    if (!apagar) return;
+  if (evento.key === "Enter" && !evento.shiftKey && !evento.isComposing && !area.readOnly && area.selectionStart === area.selectionEnd) {
+    // Enter parte o parágrafo com o recuo dele (ver aoEnter); Shift+Enter é a quebra pura.
     evento.preventDefault();
-    if (apagar.de === apagar.ate) return;
-    // execCommand mantém o Ctrl+Z do textarea.
-    area.setSelectionRange(apagar.de, apagar.ate);
-    if (!document.execCommand("delete")) {
-      area.setRangeText("", apagar.de, apagar.ate, "end");
-      area.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    trocarNoTexto(aoEnter(area.value, area.selectionStart, opcoes()));
+    return;
   }
+
 }
 
-// Qualquer ação (menu, diálogo, Perkins, busca, colar...) mexe só no textarea. Depois de cada
+// Qualquer ação (menu, diálogo, busca, colar...) mexe só no textarea. Depois de cada
 // clique, tecla, mudança ou diálogo fechado, o pareado confere se o texto ou a seleção mudou.
 const sincronia = { de: -1, ate: -1, quadro: 0 };
 
@@ -490,42 +1227,53 @@ function sincronizarPareado() {
   });
 }
 
-// Depois de um movimento nativo (setas, digitação): tira o cursor das linhas de código.
+// Depois de uma troca feita pelo programa: põe o cursor em `indice`, fora das linhas de código.
+function cursorForaDoCodigo(indice, direcao) {
+  const area = $("texto");
+  if (pareado.sujo || pareado.texto !== area.value) reconstruirPareado();
+  const fora = foraDeLinhaEscondida(pareado.faixas, pareado.inicios, pareado.texto, Math.min(indice, area.value.length), direcao);
+  area.setSelectionRange(fora, fora);
+  pareado.ultimoIndice = fora;
+}
+
+// Apagar ou digitar por cima de uma seleção que pega códigos: o texto sai e os códigos ficam
+// (ver trocaPreservandoCodigos). Devolve false quando a troca comum serve.
+function trocarPreservandoCodigos(de, ate, novo) {
+  const troca = trocaPreservandoCodigos($("texto").value, de, ate, novo);
+  if (!troca) return false;
+  estado.trocaDoPrograma = true;
+  try {
+    trocarNoTexto(troca);
+  } finally {
+    estado.trocaDoPrograma = false;
+  }
+  cursorForaDoCodigo(troca.cursor, -1);
+  return true;
+}
+
+// Depois de um movimento nativo (setas, digitação): tira o cursor das linhas de código. Fica só
+// a linha em que o cursor já estava, que é um código sendo escrito: ele vira etiqueta quando o
+// cursor sai dela.
 function aposMovimentoPareado() {
   const area = $("texto");
   if (pareado.sujo || pareado.texto !== area.value) reconstruirPareado();
   if (area.selectionStart === area.selectionEnd) {
     const indice = area.selectionStart;
     const direcao = Math.sign(indice - pareado.ultimoIndice) || 1;
-    const fora = foraDeLinhaEscondida(pareado.faixas, pareado.inicios, pareado.texto, indice, direcao);
+    const aberta = pareado.codigoAberto?.linha ?? linhaDoIndice(pareado.inicios, Math.min(pareado.ultimoIndice, pareado.texto.length));
+    let fora = foraDeLinhaEscondida(pareado.faixas, pareado.inicios, pareado.texto, indice, direcao, aberta);
+    // Saiu do código aberto pelo duplo clique: ele fecha (e sai do texto, se ficou vazio).
+    if (pareado.codigoAberto && linhaDoIndice(pareado.inicios, fora) !== pareado.codigoAberto.linha) {
+      area.setSelectionRange(fora, fora);
+      if (tirarCodigoVazio()) {
+        reconstruirPareado();
+        fora = foraDeLinhaEscondida(pareado.faixas, pareado.inicios, pareado.texto, area.selectionStart, direcao);
+      }
+    }
     if (fora !== indice) area.setSelectionRange(fora, fora);
     pareado.ultimoIndice = fora;
   }
   posicionarCursorPareado(true);
-}
-
-function desenharCinco() {
-  const caixa = $("cinco");
-  if (!$("cinco-linhas").checked) {
-    caixa.hidden = true;
-    return;
-  }
-  caixa.hidden = false;
-  const comBraille = [];
-  let doCursor = 0;
-  pareado.faixas.forEach((faixa, indice) => {
-    if (!faixa.braille || (faixa.tipo !== "texto" && faixa.tipo !== "branco" && faixa.tipo !== "cabecalho")) return;
-    if (indice <= (pareado.cursorFaixa ?? 0)) doCursor = comBraille.length;
-    comBraille.push(faixa);
-  });
-  const de = Math.max(0, doCursor - 2);
-  caixa.replaceChildren();
-  for (const faixa of comBraille.slice(de, de + 5)) {
-    const linha = document.createElement("div");
-    linha.className = "braille";
-    linha.textContent = textoBraille(faixa.braille) || " ";
-    caixa.append(linha);
-  }
 }
 
 function textoBraille(celas) {
@@ -543,6 +1291,8 @@ function persistir() {
     numero: $("numero").checked,
     comTitulo: $("com-titulo").checked,
     tiraBrancas: $("tira-brancas").checked,
+    // A opção passou a vir desligada; o valor salvo antes disso (que era só o padrão) não vale.
+    brancasV2: true,
     numeracao: $("numeracao").value,
     colunasPadrao: Number($("colunas-padrao").value) || 34,
     linhasPadrao: Number($("linhas-padrao").value) || 28,
@@ -552,13 +1302,30 @@ function persistir() {
     silabas: $("silabas-padrao").checked,
     interponto: $("interponto").checked,
     fonte: estado.fonte,
-    atualizacaoAuto: estado.atualizacaoAuto,
   };
   if (texto.length <= 200000) dados.texto = texto;
-  try {
-    localStorage.setItem(CHAVE, JSON.stringify(dados));
-  } catch {
-    /* o texto grande continua no editor; o navegador recusou gravar a cópia */
+  // Partes abertas juntas: todas vão junto, se couberem (o navegador guarda uns 5 milhões de
+  // caracteres); senão, fica só a parte aberta.
+  let comAbas = null;
+  if (partes.abas.length > 1) {
+    guardarAba();
+    const tamanho = partes.abas.reduce((soma, aba) => soma + aba.texto.length, 0);
+    if (tamanho <= 2000000) {
+      comAbas = {
+        ...dados,
+        abaAtual: partes.atual,
+        abas: partes.abas.map(({ nome, texto: textoDaAba, sujo, selecao }) => ({ nome, texto: textoDaAba, sujo, selecao })),
+      };
+    }
+  }
+  for (const tentativa of [comAbas, dados]) {
+    if (!tentativa) continue;
+    try {
+      localStorage.setItem(CHAVE, JSON.stringify(tentativa));
+      return;
+    } catch {
+      /* o texto grande continua no editor; o navegador recusou gravar a cópia */
+    }
   }
 }
 
@@ -592,19 +1359,43 @@ function aplicarFonte(tamanho) {
   pareado.sujoTotal = true;
 }
 
+// Passa o que estava guardado com o nome anterior para o nome novo, uma vez. O anterior só é
+// apagado depois que o novo foi gravado.
+function migrarChave() {
+  try {
+    const anterior = localStorage.getItem(CHAVE_ANTERIOR);
+    if (anterior == null) return;
+    if (localStorage.getItem(CHAVE) == null) localStorage.setItem(CHAVE, anterior);
+    if (localStorage.getItem(CHAVE) != null) localStorage.removeItem(CHAVE_ANTERIOR);
+  } catch {
+    /* sem acesso ao armazenamento: fica tudo como estava */
+  }
+}
+
 function restaurar() {
+  migrarChave();
   try {
     const dados = JSON.parse(localStorage.getItem(CHAVE) || "null");
     if (!dados) return;
     estado.nome = dados.nome || "sem título";
     $("texto").value = dados.texto || "";
+    partes.abas = [];
+    if (Array.isArray(dados.abas) && dados.abas.length > 1 && dados.abas.every((aba) => typeof aba.texto === "string")) {
+      partes.abas = dados.abas.map((aba) => ({ nome: String(aba.nome || "sem título"), texto: aba.texto, sujo: Boolean(aba.sujo), selecao: aba.selecao }));
+      partes.atual = Math.min(Math.max(0, Number(dados.abaAtual) || 0), partes.abas.length - 1);
+      const aba = partes.abas[partes.atual];
+      $("texto").value = aba.texto;
+      estado.nome = aba.nome;
+      estado.sujo = aba.sujo;
+    }
+    pareado.semBase = true;
     if (dados.codigo === "antigo" || dados.codigo === "unificado") $("codigo").value = dados.codigo;
     $("matematica").checked = dados.matematica !== false;
     $("maiuscula").checked = dados.maiuscula !== false;
     $("maiuscula-palavra").checked = dados.maiusculaPalavra !== false;
     $("numero").checked = dados.numero !== false;
     if (typeof dados.comTitulo === "boolean") $("com-titulo").checked = dados.comTitulo;
-    if (typeof dados.tiraBrancas === "boolean") $("tira-brancas").checked = dados.tiraBrancas;
+    if (typeof dados.tiraBrancas === "boolean" && dados.brancasV2) $("tira-brancas").checked = dados.tiraBrancas;
     if (dados.numeracao != null) $("numeracao").value = String(dados.numeracao);
     if (dados.colunasPadrao) $("colunas-padrao").value = dados.colunasPadrao;
     if (dados.linhasPadrao) $("linhas-padrao").value = dados.linhasPadrao;
@@ -615,7 +1406,6 @@ function restaurar() {
     if (typeof dados.interponto === "boolean") $("interponto").checked = dados.interponto;
     // 18 era o padrão antigo (fonte proporcional); vale o novo padrão maior.
     if (dados.fonte && dados.fonte !== 18) aplicarFonte(dados.fonte);
-    estado.atualizacaoAuto = Boolean(dados.atualizacaoAuto);
   } catch {
     estado.nome = "sem título";
   }
@@ -643,13 +1433,18 @@ function irPara(linha, coluna) {
 // Ao abrir um texto, o cursor e a rolagem ficam no começo do livro.
 function irAoInicio() {
   const area = $("texto");
-  area.setSelectionRange(0, 0);
+  // O cursor começa na primeira linha que não é código: dentro de um <T-> ele abriria a linha.
+  const inicios = iniciosDasLinhas(area.value);
+  let linha = 0;
+  while (linha < inicios.length - 1 && ehComando(linhaDoTexto(area.value, inicios, linha))) linha += 1;
+  area.setSelectionRange(inicios[linha], inicios[linha]);
   $("pareada").scrollTop = 0;
-  pareado.ultimoIndice = 0;
+  pareado.ultimoIndice = inicios[linha];
   area.focus({ preventScroll: true });
 }
 
 function salvar() {
+  corrigirAntesDeGravar();
   const blob = new Blob([$("texto").value], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -658,15 +1453,21 @@ function salvar() {
   link.click();
   URL.revokeObjectURL(url);
   estado.sujo = false;
-  lembrarRecente();
   desenhar();
+  desenharAbas();
 }
 
 function novo() {
-  if ($("texto").value && estado.sujo) {
+  const sujas = estado.sujo || partes.abas.some((aba, indice) => indice !== partes.atual && aba.sujo);
+  if ($("texto").value && sujas) {
     if (!window.confirm("Começar um texto novo? O texto atual continua guardado neste navegador até você abrir outro.")) return;
   }
+  partes.abas = [];
+  partes.trocas = new Map();
+  desenharAbas();
+  mostrarAvisoDePartes();
   $("texto").value = "";
+  pareado.semBase = true;
   estado.nome = "sem título";
   estado.sujo = false;
   $("texto").focus();
@@ -683,18 +1484,19 @@ async function editar(acao) {
   }
   try {
     if (acao === "recortar" || acao === "copiar") {
-      const trecho = area.value.slice(area.selectionStart, area.selectionEnd);
-      await navigator.clipboard.writeText(trecho);
-      if (acao === "recortar") {
-        area.setRangeText("", area.selectionStart, area.selectionEnd, "start");
-        estado.sujo = true;
-      }
+      const de = area.selectionStart;
+      const ate = area.selectionEnd;
+      if (ate <= de) return;
+      await navigator.clipboard.writeText(area.value.slice(de, ate));
+      // Pelo trocarNoTexto, o recortar e o colar entram no Ctrl+Z.
+      if (acao === "recortar" && !trocarPreservandoCodigos(de, ate, "")) trocarNoTexto({ de, ate, texto: "" });
       return;
     }
     if (acao === "colar") {
       const trecho = await navigator.clipboard.readText();
-      area.setRangeText(trecho, area.selectionStart, area.selectionEnd, "end");
-      estado.sujo = true;
+      if (trecho && !trocarPreservandoCodigos(area.selectionStart, area.selectionEnd, trecho)) {
+        trocarNoTexto({ de: area.selectionStart, ate: area.selectionEnd, texto: trecho });
+      }
     }
   } catch {
     document.execCommand(acao === "recortar" ? "cut" : acao === "copiar" ? "copy" : "paste");
@@ -734,13 +1536,39 @@ function inserirSimbolo() {
   persistir();
 }
 
+// Toda troca feita por botão ou menu passa pelo histórico de desfazer do navegador (Ctrl+Z).
+// Com setRangeText ela ficava de fora, e o Ctrl+Z seguinte desfazia outra coisa.
 function substituir(inicio, fim, pedaco) {
   const area = $("texto");
   area.focus();
-  area.setRangeText(pedaco, inicio, fim, "end");
+  estado.trocaDoPrograma = true;
+  try {
+    trocarNoTexto({ de: inicio, ate: fim, texto: pedaco });
+  } finally {
+    estado.trocaDoPrograma = false;
+  }
   estado.sujo = true;
   desenhar();
   persistir();
+}
+
+// A linha do texto onde está a posição é um comando (<t …>, <R+>, <P>, <12>, comentário)?
+function linhaDeComando(indice) {
+  const valor = $("texto").value;
+  const ini = valor.lastIndexOf("\n", indice - 1) + 1;
+  let fim = valor.indexOf("\n", indice);
+  if (fim < 0) fim = valor.length;
+  const linha = valor.slice(ini, fim);
+  return linha.startsWith("<") && Boolean(classificar(linha.replaceAll("\t", "    ")));
+}
+
+// As marcas de texto (grifo, parênteses auxiliares, informática, nota) não entram numa linha
+// de comando: o comando deixaria de começar com "<" e pararia de valer.
+function foraDeComando() {
+  const area = $("texto");
+  if (!linhaDeComando(area.selectionStart) && !linhaDeComando(area.selectionEnd)) return true;
+  avisar("Linha de comando", "O cursor está numa linha de comando. Ponha o cursor (ou selecione o trecho) no texto e tente de novo.");
+  return false;
 }
 
 function faixaLinhas() {
@@ -763,6 +1591,7 @@ function envolver(abre, fecha) {
 }
 
 function envolverSelecao(abre, fecha) {
+  if (!foraDeComando()) return;
   const area = $("texto");
   const ini = area.selectionStart ?? 0;
   const fim = area.selectionEnd ?? ini;
@@ -780,61 +1609,16 @@ function inserirNaLinha(texto) {
   substituir(ini, ini, `${texto}\n`);
 }
 
+// O texto todo trocado de uma vez (conversões): o desfazer é o do próprio editor.
 function substituirTextoTodo(texto) {
-  const area = $("texto");
-  substituir(0, area.value.length, texto);
+  trocarTextoComDesfazer(texto);
+  estado.sujo = true;
+  persistir();
 }
 
 function colunasAtuais() {
   const info = preparar(linhasDoTexto()).find((item) => item.colunas);
   return info?.colunas || opcoes().colunasPadrao || 34;
-}
-
-function lembrarRecente() {
-  const item = { nome: estado.nome, texto: $("texto").value };
-  if (!item.texto || item.texto.length > 200000) return;
-  let lista = [];
-  try {
-    lista = JSON.parse(localStorage.getItem(RECENTES) || "[]");
-  } catch {
-    lista = [];
-  }
-  lista = [item, ...lista.filter((outro) => outro.nome !== item.nome)].slice(0, 5);
-  localStorage.setItem(RECENTES, JSON.stringify(lista));
-  montarRecentes();
-}
-
-function montarRecentes() {
-  const menu = $("menu-reabrir");
-  menu.replaceChildren();
-  let lista = [];
-  try {
-    lista = JSON.parse(localStorage.getItem(RECENTES) || "[]");
-  } catch {
-    lista = [];
-  }
-  if (!lista.length) {
-    const vazio = document.createElement("button");
-    vazio.type = "button";
-    vazio.disabled = true;
-    vazio.textContent = "(vazio)";
-    menu.append(vazio);
-    return;
-  }
-  lista.forEach((item, indice) => {
-    const botao = document.createElement("button");
-    botao.type = "button";
-    botao.textContent = `${indice + 1}. ${item.nome}`;
-    botao.addEventListener("click", () => {
-      $("texto").value = item.texto;
-      estado.nome = item.nome;
-      estado.sujo = false;
-      irAoInicio();
-      desenhar(true);
-      persistir();
-    });
-    menu.append(botao);
-  });
 }
 
 // Troca o texto inteiro como uma edição só, que o Ctrl+Z desfaz de uma vez (Finalizar,
@@ -847,6 +1631,7 @@ const troca = { antes: null, depois: null, linha: 0, coluna: 0 };
 function definirTexto(texto, linha, coluna) {
   const area = $("texto");
   area.value = texto;
+  pareado.semBase = true;
   const linhas = texto.split("\n");
   const alvo = Math.min(linha, linhas.length - 1);
   let indice = 0;
@@ -877,15 +1662,20 @@ function desfazerTroca() {
 
 // Finalizar: grava um <P> em cada quebra de página automática, sem mudar o braille.
 function finalizar() {
-  const linhas = linhasDoTexto();
   const op = opcoes();
+  // Antes, as quebras forçadas: o Finalizar não grava <P> no meio de uma palavra separada.
+  const correcao = forcarQuebras(linhasDoTexto(), op);
+  const linhas = correcao.linhas;
+  const forcadas = correcao.inseridas.length;
+  const sobreForcadas = forcadas ? ` Antes, ${forcadas === 1 ? "uma quebra forçada foi gravada" : `${forcadas} quebras forçadas foram gravadas`} (letra sozinha ou hífen na última linha; veja na revisão).` : "";
   const resultado = finalizarTexto(linhas, op);
   const mantidas = resultado.mantidas.length;
   const sobre = mantidas
     ? ` ${mantidas === 1 ? "Uma quebra ficou automática" : `${mantidas} quebras ficaram automáticas`}, porque partir a linha ali mudaria o braille: ${resultado.mantidas.map((trecho) => `“${trecho}”`).join(", ")}.`
     : "";
   if (!resultado.quebras) {
-    avisar("Finalizar", mantidas ? `Nenhuma quebra foi gravada.${sobre}` : "Não há quebras de página automáticas para gravar.");
+    if (forcadas) trocarTextoComDesfazer(linhas.join("\n"));
+    avisar("Finalizar", `${mantidas ? `Nenhuma quebra foi gravada.${sobre}` : "Não há quebras de página automáticas para gravar."}${sobreForcadas}`);
     return;
   }
   const conferencia = mesmoBraille(linhas, resultado.linhas, op);
@@ -895,7 +1685,7 @@ function finalizar() {
   }
   trocarTextoComDesfazer(resultado.linhas.join("\n"));
   const gravadas = resultado.quebras === 1 ? "Uma quebra de página foi gravada" : `${resultado.quebras} quebras de página foram gravadas`;
-  avisar("Finalizar", `${gravadas} no texto (<P>). O braille continua o mesmo.${sobre} Ctrl+Z desfaz.`);
+  avisar("Finalizar", `${gravadas} no texto (<P>). O braille continua o mesmo.${sobre}${sobreForcadas} Ctrl+Z desfaz.`);
 }
 
 function pedirRemoverQuebras() {
@@ -925,66 +1715,56 @@ function baixar(nome, conteudo, tipo) {
   URL.revokeObjectURL(url);
 }
 
-function textoFormatado(tinta) {
-  return formatar(linhasDoTexto(), opcoes(), tinta).linhas
-    .filter((linha) => linha.tipo !== "codigo" || linha.separador)
-    .map((linha) => linha.texto)
-    .join("\n");
+// Versão tinta: a versão em fonte ampliada, linha a linha igual ao braille. A tinta sai do
+// texto (tinta.js), não do braille; o .docx é gravado direto e lido de volta para conferir.
+function gerarTinta(texto, nome) {
+  const tinta = montarTinta(texto.split("\n"), opcoes(texto));
+  const bytes = gerarDocx(tinta);
+  const conferencia = conferirDocx(bytes, tinta);
+  const base = (nome || "sem título").replace(/\.[^.]*$/, "");
+  baixar(`${base} - tinta.docx`, bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  return {
+    base,
+    conferencia,
+    relatorio: relatorioTinta(tinta, conferencia),
+    erros: tinta.avisos.filter((aviso) => aviso.gravidade === "erro").length,
+    avisos: tinta.avisos.filter((aviso) => aviso.gravidade === "aviso").length,
+  };
 }
 
-function exportarWord(tinta) {
-  const corpo = textoFormatado(tinta)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-  const html = `<html><head><meta charset="utf-8"></head><body><pre>${corpo}</pre></body></html>`;
-  baixar(tinta ? "tinta.doc" : "braille.doc", html, "application/msword");
-}
-
-// Imprimir: o texto do .txt, ou o braille do livro inteiro com uma página braille por folha.
-// A área de impressão só existe enquanto a janela de impressão está aberta.
-function imprimir(tipo) {
-  const area = $("impressao");
-  area.replaceChildren();
-  if (tipo === "texto") {
-    const pre = document.createElement("pre");
-    pre.textContent = $("texto").value;
-    area.append(pre);
-  } else {
-    if (pareado.sujo || pareado.texto !== $("texto").value) reconstruirPareado();
-    let pagina = null;
-    let folha = null;
-    for (const faixa of pareado.faixas) {
-      if (faixa.tipo !== "texto" && faixa.tipo !== "branco" && faixa.tipo !== "cabecalho") continue;
-      if (!folha || faixa.pagina !== pagina) {
-        folha = document.createElement("pre");
-        folha.className = "folha-braille";
-        area.append(folha);
-        pagina = faixa.pagina;
-      }
-      folha.append(`${textoBraille(faixa.braille || [])}\n`);
-    }
+// Um .docx por parte aberta; o relatório junta todas.
+function exportarTintaDasPartes() {
+  if (partes.abas.length < 2) {
+    exportarTinta();
+    return;
   }
-  area.dataset.tipo = tipo;
-  area.hidden = false;
-  document.body.dataset.impressao = tipo;
-  window.print();
-  document.body.dataset.impressao = "";
-  area.hidden = true;
-  area.replaceChildren();
+  corrigirAntesDeGravar({ todas: true });
+  guardarAba();
+  const feitas = partes.abas.map((aba) => ({ rotulo: rotuloDaAba(aba), ...gerarTinta(aba.texto, aba.nome) }));
+  const falhas = feitas.filter((feita) => !feita.conferencia.ok).length;
+  const erros = feitas.reduce((soma, feita) => soma + feita.erros, 0);
+  const avisos = feitas.reduce((soma, feita) => soma + feita.avisos, 0);
+  $("tinta-resumo").textContent = falhas
+    ? `${feitas.length} arquivos gravados, mas a conferência falhou em ${falhas}. Veja o relatório antes de usar.`
+    : erros || avisos
+      ? `${feitas.length} arquivos gravados. Confira ${erros ? `${erros} erro(s) e ` : ""}${avisos} aviso(s) abaixo.`
+      : `${feitas.length} arquivos gravados. Tudo conferido: nenhuma pendência.`;
+  $("tinta-relatorio").textContent = feitas.map((feita) => `══ ${feita.rotulo} ══\n${feita.relatorio}`).join("\n\n");
+  $("tinta-dialogo").dataset.base = feitas[0].base.replace(/[\s_-]*parte\s*\d+$/i, "") || feitas[0].base;
+  $("tinta-dialogo").showModal();
 }
 
-function metaDaSelecao() {
-  const area = $("texto");
-  const trecho = area.value.slice(area.selectionStart, area.selectionEnd);
-  if (!trecho) return "";
-  return trecho.split("\n").map((linha) => {
-    const resultado = traduzir(linha, opcoes());
-    const paragrafo = resultado.paragrafos.find((item) => !item.vazio);
-    return (paragrafo ? paragrafo.celas : []).map((cela) => (
-      cela.tipo === "espaco" ? " " : caractereMeta(cela.meta)
-    )).join("");
-  }).join("\n");
+function exportarTinta() {
+  corrigirAntesDeGravar();
+  const { base, conferencia, relatorio, erros, avisos } = gerarTinta($("texto").value, estado.nome);
+  $("tinta-resumo").textContent = !conferencia.ok
+    ? "O arquivo foi gravado, mas a conferência falhou. Veja o relatório antes de usar."
+    : erros || avisos
+      ? `Arquivo gravado. Confira ${erros ? `${erros} erro(s) e ` : ""}${avisos} aviso(s) abaixo.`
+      : "Arquivo gravado. Tudo conferido: nenhuma pendência.";
+  $("tinta-relatorio").textContent = relatorio;
+  $("tinta-dialogo").dataset.base = base;
+  $("tinta-dialogo").showModal();
 }
 
 function aplicarQuadrinho(tipo) {
@@ -993,13 +1773,77 @@ function aplicarQuadrinho(tipo) {
   substituir(ini, fim, quadrinho(linhas, tipo).join("\n"));
 }
 
-function centrarEscolha(fisica) {
+// Centralizar e alinhar à esquerda as linhas da seleção. No texto que o braille ajusta, a
+// linha centralizada começa com 10 ou mais espaços (o braille a centraliza) e a linha na
+// margem começa com um espaço (abre parágrafo sem recuo); no <F->, onde o espaço é literal,
+// a centralização é física, pelas colunas da página, e alinhar à esquerda tira os espaços.
+function alinharLinhas(modo) {
   const { ini, fim, valor } = faixaLinhas();
+  const primeira = valor.slice(0, ini).split("\n").length - 1;
+  const marcas = marcasPorLinha(linhasDoTexto());
   const colunas = colunasAtuais();
-  const linhas = valor.slice(ini, fim).split("\n").map((linha) => (
-    fisica ? centrarFisico(linha, colunas) : centrarPorEspacos(linha)
-  ));
-  substituir(ini, fim, linhas.join("\n"));
+  const linhas = valor.slice(ini, fim).split("\n").map((linha, indice) => {
+    const miolo = linha.trim();
+    if (!miolo || linha.startsWith("<")) return linha;
+    const fixa = marcas[primeira + indice]?.includes("F-");
+    if (modo === "centro") return fixa ? centrarFisico(linha, colunas) : centrarPorEspacos(linha);
+    if (fixa) return miolo;
+    const recuo = linha.length - linha.trimStart().length;
+    return recuo >= 10 ? ` ${miolo}` : linha;
+  });
+  const novo = linhas.join("\n");
+  if (novo === valor.slice(ini, fim)) return;
+  $("texto").focus();
+  trocarNoTexto({ de: ini, ate: fim, texto: novo });
+  $("texto").setSelectionRange(ini, ini + novo.length);
+}
+
+// Negrito e itálico: o braille tem um grifo só (*) e o grifo duplo ($*). Negrito ou itálico
+// sozinho grava o *; os dois juntos, o $*. Cada botão liga e desliga o seu. Como o * não diz
+// qual dos dois foi pedido, o último grifo aplicado fica lembrado enquanto o trecho não muda.
+const PALAVRA = /[\p{L}\p{N}-]/u;
+
+function aplicarGrifo(tipo) {
+  if (!foraDeComando()) return;
+  const area = $("texto");
+  const valor = area.value;
+  let ini = area.selectionStart ?? 0;
+  let fim = area.selectionEnd ?? ini;
+  if (ini === fim) {
+    while (ini > 0 && PALAVRA.test(valor[ini - 1])) ini -= 1;
+    while (fim < valor.length && PALAVRA.test(valor[fim])) fim += 1;
+  }
+  if (ini === fim) {
+    envolverSelecao("*", "*");
+    return;
+  }
+  // A seleção pode incluir as marcas: o trecho grifado é o de dentro.
+  const selecionado = valor.slice(ini, fim);
+  if (selecionado.length > 4 && selecionado.startsWith("$*") && selecionado.endsWith("$*")) {
+    ini += 2;
+    fim -= 2;
+  } else if (selecionado.length > 2 && /^\*[^*]/.test(selecionado) && /[^*]\*$/.test(selecionado)) {
+    ini += 1;
+    fim -= 1;
+  }
+  const duplo = valor.slice(ini - 2, ini) === "$*" && valor.slice(fim, fim + 2) === "$*";
+  const simples = !duplo && valor[ini - 1] === "*" && valor[fim] === "*";
+  let negrito = duplo || simples;
+  let italico = duplo;
+  const lembrado = estado.ultimoGrifo;
+  if (simples && lembrado && lembrado.ini === ini && lembrado.fim === fim && lembrado.valor === valor) {
+    ({ negrito, italico } = lembrado);
+  }
+  if (tipo === "negrito") negrito = !negrito;
+  else italico = !italico;
+  const largura = duplo ? 2 : simples ? 1 : 0;
+  const marca = negrito && italico ? "$*" : negrito || italico ? "*" : "";
+  const miolo = valor.slice(ini, fim);
+  area.focus();
+  trocarNoTexto({ de: ini - largura, ate: fim + largura, texto: `${marca}${miolo}${marca}` });
+  const novoIni = ini - largura + marca.length;
+  area.setSelectionRange(novoIni, novoIni + miolo.length);
+  estado.ultimoGrifo = { ini: novoIni, fim: novoIni + miolo.length, negrito, italico, valor: area.value };
 }
 
 function procurar(de, inicio) {
@@ -1014,27 +1858,6 @@ function procurar(de, inicio) {
   return -1;
 }
 
-function palavraNoCursor() {
-  const area = $("texto");
-  const texto = area.value;
-  let i = area.selectionStart;
-  while (i > 0 && /[\p{L}]/u.test(texto[i - 1])) i -= 1;
-  let j = area.selectionStart;
-  while (j < texto.length && /[\p{L}]/u.test(texto[j])) j += 1;
-  return texto.slice(i, j);
-}
-
-function pontosPerkins() {
-  return estado.perkins.map((aceso) => (aceso ? "1" : "0")).join("");
-}
-
-function mostrarPerkins() {
-  const dots = pontosPerkins();
-  $("perkins-mostra").textContent = unicodeDaCela(dots);
-}
-
-const TECLAS_PERKINS = { f: 0, d: 1, s: 2, j: 3, k: 4, l: 5 };
-
 function acao(nome) {
   fecharMenus();
   const variantes = { "var-1": "<M| >", "var-2": "<Mé >", "var-3": "<M|l >" };
@@ -1043,10 +1866,11 @@ function acao(nome) {
     "sep-media": "               õoõoõoõoõoõoõoõoõoõoõoõo",
     "sep-pequena": "               ::::::::::::::::::::::::",
   };
-  const graficos = { "pagina-graf": "<G  1 ", "embutir-graf": "<G+ 1 ", "intercalar-graf": "<G* 1 " };
   if (nome === "novo") novo();
   else if (nome === "abrir") $("arquivo").click();
   else if (nome === "salvar") salvar();
+  else if (nome === "salvar-todas") salvarTodas();
+  else if (nome === "tinta-todas") exportarTintaDasPartes();
   else if (nome === "finalizar") finalizar();
   else if (nome === "remover-quebras") pedirRemoverQuebras();
   else if (nome === "salvar-como") {
@@ -1055,33 +1879,26 @@ function acao(nome) {
     estado.nome = nomeArquivo.trim();
     salvar();
   } else if (nome === "desfazer" || nome === "recortar" || nome === "copiar" || nome === "colar") editar(nome);
-  else if (nome === "copiar-meta") {
-    const meta = metaDaSelecao();
-    if (meta) navigator.clipboard.writeText(meta);
-  } else if (nome === "selecionar") {
+  else if (nome === "selecionar") {
     $("texto").focus();
     $("texto").select();
   } else if (nome === "localizar") $("localizar").showModal();
   else if (nome === "substituir") $("substituir-dialogo").showModal();
-  else if (nome === "dividir") {
-    if (!window.confirm("Essa função não tem retorno, salvou por garantia?")) return;
-    substituirTextoTodo(dividirLinhas(linhasDoTexto(), Number($("max-col").value) || 70).join("\n"));
-  } else if (nome === "pagina") inserirNaLinha("<P>");
+  else if (nome === "pagina") inserirNaLinha("<P>");
   else if (nome === "recuo-codigo") envolver("<R+>", "<R->");
   else if (nome === "ajuste-codigo") envolver("<F->", "<F+>");
   else if (nome === "silabas-codigo") envolver("<S->", "<S+>");
   else if (nome === "ingles-codigo") envolver("<I+>", "<I->");
-  else if (nome === "centrar") $("centrar-dialogo").showModal();
+  else if (nome === "centrar") alinharLinhas("centro");
+  else if (nome === "alinhar-esquerda") alinharLinhas("esquerda");
   else if (nome === "pag-tinta") {
     const numero = window.prompt("Número da página em tinta", "");
     if (numero && /^\d+$/.test(numero.trim())) inserirNaLinha(`<${numero.trim()}>`);
   } else if (nome === "anotacao") {
     const nota = window.prompt("Anotar", "");
     if (nota && nota.trim()) inserirNaLinha(`<*** ${nota.trim()} ***>`);
-  } else if (nome === "grifo") {
-    const marca = $("grifo").value === "composto" ? "$*" : "*";
-    envolverSelecao(marca, marca);
-  } else if (nome === "informatica") envolverSelecao("~,", "~,");
+  } else if (nome === "negrito" || nome === "italico") aplicarGrifo(nome);
+  else if (nome === "informatica") envolverSelecao("~,", "~,");
   else if (nome === "parenteses") envolverSelecao("?", "*");
   else if (nome === "nota-transcricao") {
     const area = $("texto");
@@ -1089,19 +1906,9 @@ function acao(nome) {
     else envolverSelecao("_`[", "_`]");
   } else if (variantes[nome]) envolver(variantes[nome], "<M>");
   else if (separadores[nome]) inserirNaLinha(separadores[nome]);
-  else if (graficos[nome]) {
-    const arquivo = window.prompt("Arquivo gráfico", "");
-    if (arquivo && arquivo.trim()) inserirNaLinha(`${graficos[nome]}${arquivo.trim()}>`);
-  } else if (nome === "grafico-vazio") {
-    const medida = window.prompt("Quantas linhas e colunas alfanuméricas vai ocupar (no formato yy xx)?", "");
-    if (!medida || !medida.trim()) return;
-    const arquivo = window.prompt("Nome do arquivo .GRB a criar:", "");
-    if (!arquivo || !arquivo.trim()) return;
-    inserirNaLinha(`<G  1 ${arquivo.trim()}>`);
-    avisar("Criando gráfico vazio", `Gráfico vazio ${arquivo.trim()} foi marcado no texto (${medida.trim()}). O arquivo .GRB em si era criado pelo Braille Fácil no disco; este editor não grava esse binário. Use o menu Gráficos para escolher como incluí-lo.`);
-  } else if (nome === "quadrinho") $("quadro").showModal();
+  else if (nome === "quadrinho") $("quadro").showModal();
   else if (nome === "quadrinho-ajuda") aplicarQuadrinho("ajuda");
-  else if (nome === "configurar") $("config").showModal();
+  else if (nome === "configurar") abrirConfiguracao();
   else if (nome === "fonte") {
     const tamanho = window.prompt("Tamanho da fonte na tela", String(estado.fonte));
     if (tamanho && Number(tamanho)) {
@@ -1109,32 +1916,21 @@ function acao(nome) {
       desenharModoPareado(false);
       persistir();
     }
-  } else if (nome === "cinco") {
-    $("cinco-linhas").checked = !$("cinco-linhas").checked;
-    desenharCinco();
   } else if (nome === "revisor") {
     const ligado = !$("texto").readOnly;
     $("texto").readOnly = ligado;
     $("pareada").classList.toggle("revisor", ligado);
     $("st-revisor").textContent = ligado ? "Modo de revisão - apenas leitura" : "";
-  } else if (nome === "atualizar" || nome === "visualizar") desenhar(true);
-  else if (nome === "simbolos") {
+  } else if (nome === "simbolos") {
     preencherSimbolos();
     $("simbolos").showModal();
-  } else if (nome === "perkins") {
-    estado.perkins = [0, 0, 0, 0, 0, 0];
-    mostrarPerkins();
-    $("perkins").showModal();
-  } else if (nome === "retoques") {
-    prepararRetoques();
-    $("retoques").showModal();
   } else if (nome === "tabela") {
     preencherTabela();
     $("tabela").showModal();
-  } else if (nome === "dos") substituirTextoTodo(converter($("texto").value, paraDos));
-  else if (nome === "windows") substituirTextoTodo(converter($("texto").value, paraWindows));
-  else if (nome === "eliminar") substituirTextoTodo(expandirTab($("texto").value));
-  else if (nome === "minuscula" || nome === "maiuscula-texto") {
+  } else if (nome === "codigo-unificado" || nome === "codigo-antigo") {
+    $("codigo").value = nome === "codigo-antigo" ? "antigo" : "unificado";
+    $("codigo").dispatchEvent(new Event("change"));
+  } else if (nome === "minuscula" || nome === "maiuscula-texto") {
     const area = $("texto");
     const ini = area.selectionStart;
     const fim = area.selectionEnd;
@@ -1142,144 +1938,183 @@ function acao(nome) {
     const trecho = area.value.slice(ini, fim);
     substituir(ini, fim, nome === "minuscula" ? trecho.toLocaleUpperCase("pt") : trecho.toLocaleLowerCase("pt"));
     area.setSelectionRange(ini, fim);
-  } else if (nome === "folhear") {
-    const area = $("texto");
-    const daqui = area.value.indexOf("<***", area.selectionEnd);
-    const onde = daqui >= 0 ? daqui : area.value.indexOf("<***");
-    if (onde < 0) {
-      avisar("Anotações", "Não há anotações neste texto.");
-      return;
-    }
-    const fecha = area.value.indexOf("***>", onde);
-    area.focus();
-    area.setSelectionRange(onde, fecha < 0 ? onde + 4 : fecha + 4);
-  } else if (nome === "imprimir-texto" || nome === "imprimir-braille") {
-    imprimir(nome === "imprimir-texto" ? "texto" : "braille");
-  } else if (nome === "braille-word") exportarWord(false);
-  else if (nome === "tinta-word") exportarWord(true);
+  } else if (nome === "tinta-word") exportarTinta();
   else if (nome === "salvar-config") {
     const dados = JSON.parse(localStorage.getItem(CHAVE) || "{}");
     delete dados.texto;
-    baixar("brfacil-config.json", JSON.stringify(dados, null, 2), "application/json");
+    baixar("brauna-config.json", JSON.stringify(dados, null, 2), "application/json");
   } else if (nome === "carregar-config") $("arquivo-config").click();
-  else if (nome === "sair") {
-    if ($("texto").value && !window.confirm("Fechando o programa, tudo foi salvo ?")) return;
-    $("texto").value = "";
-    estado.nome = "sem título";
-    estado.sujo = false;
-    desenhar();
-    persistir();
-  } else if (nome === "puma") {
-    avisar("Chamar Puma 7", "O Braille Fácil gravava um temporário e abria o programa Puma. Esse outro programa não faz parte deste editor.");
-  } else if (nome === "pintor") {
-    avisar("Pintor Braille", "O Braille Fácil abria o editor gráfico Pintor. Ele não faz parte deste editor. Dá para incluir um gráfico já pronto pelos comandos Página gráfica, Intercalar e Embutir.");
-  } else if (nome === "monet") {
-    avisar("Monet", "O Braille Fácil abria o programa Monet. Ele não faz parte deste editor.");
-  } else if (nome === "impressora") {
-    avisar("Impressora Braille", "A escolha da impressora braille e o envio para a máquina ficavam no Braille Fácil. Aqui, Imprimir em Braille usa a impressão do navegador.");
-  } else if (nome === "diretorios") {
-    avisar("Diretórios", "As tabelas de tradução já estão neste editor. Não há pasta separada de ambcode ou brailex para apontar.");
-  } else if (nome === "ortografia-config" || nome === "carregar-dic" || nome === "liberar-dic" || nome === "procurar-erro" || nome === "alternativas" || nome === "acrescentar" || nome === "inibir") {
-    ortografia(nome);
-  } else if (nome === "alto-relevo") {
-    const texto = window.prompt("Texto em alto-relevo", "");
-    if (!texto || !texto.trim()) return;
-    const nomeArquivo = texto.trim().slice(0, 24).replaceAll(" ", "_");
-    inserirNaLinha(`<G  1 ${nomeArquivo}>`);
-    avisar("Inserir texto em alto-relevo", "O Braille Fácil gerava um gráfico com a fonte escolhida e inseria o comando. Aqui o comando foi inserido; o arquivo gráfico não é gerado.");
+  else if (nome === "impressora") {
+    avisar("Impressora Braille", "Este editor ainda não gera o arquivo para a impressora braille.");
+  } else if (nome === "revisar-livro") {
+    abrirRevisao();
+  } else if (nome === "mencoes") {
+    abrirMencoes();
+  } else if (nome === "gravar-quebras") {
+    gravarQuebrasForcadas();
+  } else if (nome === "ligar-sumario") {
+    ligarSumarioAgora();
+  } else if (nome === "ortografia-config") {
+    avisar("Verificador ortográfico", "A verificação ortográfica ainda vai ser refeita.");
   } else if (nome === "texto-tabela") {
-    avisar("Texto para Tabela", "O Braille Fácil abria o assistente de configuração de tabelas. Esse assistente não está neste editor.");
-  } else if (nome === "macro") {
-    avisar("Processador de macros", "O Braille Fácil abria o processador de macros. Ele não está neste editor.");
-  } else if (nome === "procurar-atualizacao" || nome === "instalar-atualizacao") {
-    avisar("Braille Fácil", "Em breve!!!");
-  } else if (nome === "atualizacao-auto") {
-    estado.atualizacaoAuto = !estado.atualizacaoAuto;
-    persistir();
-    avisar("Atualizações automáticas", estado.atualizacaoAuto ? "A preferência ficou ligada. Este editor não consulta a rede." : "A preferência ficou desligada.");
-  } else if (nome === "manual") {
-    avisar("Manual do Braille Fácil", "O manual que acompanha o programa antigo está em C:\\Users\\nmesquita\\Documents\\rea bf\\brfacil\\BRFACIL.DOC e em brfacil.chm.");
+    avisar("Texto para Tabela", "Texto para Tabela ainda não está pronto: vai ser refeito.");
+  } else if (nome === "grafias") {
+    abrirGrafias();
   } else if (nome === "sobre") {
-    avisar("Braille Fácil", "Braille Fácil 5.0. Este editor mantém o texto à esquerda e o braille à direita, e aplica os comandos recuperados do programa antigo.");
+    $("sobre").showModal();
   }
 }
 
-function ortografia(nome) {
-  if (nome === "ortografia-config") {
-    avisar("Verificador ortográfico", "O corretor do Braille Fácil lê os arquivos diciona.dic, diciona.sug, diciona.nom, diciona.exc e diciona.suf. Esse formato próprio não é uma lista de palavras. Em Carregar dicionário dá para abrir uma lista, uma palavra por linha ou separada por espaço.");
+
+// ---------- Ajuda > Consultar grafias ----------
+// Janela não modal (o texto continua à vista): escolhe a grafia, procura por tópico.
+function abrirGrafias() {
+  const qual = $("grafias-qual");
+  if (qual.options.length <= 1) {
+    for (const grafia of grafias) qual.add(new Option(`${grafia.nome} (${grafia.itens.length})`, grafia.sigla));
+  }
+  mostrarGrafias();
+  if (!$("grafias").open) $("grafias").show();
+  $("grafias-busca").focus();
+  $("grafias-busca").select();
+}
+
+function mostrarGrafias() {
+  const consulta = $("grafias-busca").value.trim();
+  const sigla = $("grafias-qual").value;
+  const escolhida = grafias.find((grafia) => grafia.sigla === sigla);
+  const sobre = $("grafias-sobre");
+  sobre.replaceChildren();
+  if (escolhida) {
+    const titulo = document.createElement("span");
+    titulo.textContent = [escolhida.titulo, escolhida.edicao, escolhida.orgao].filter(Boolean).join(" · ");
+    sobre.append(titulo);
+    if (escolhida.aviso) {
+      const aviso = document.createElement("span");
+      aviso.className = "grafia-conferir";
+      aviso.textContent = escolhida.aviso;
+      sobre.append(aviso);
+    }
+  } else {
+    sobre.textContent = "Resumos das grafias para consulta rápida, feitos a partir dos documentos do MEC. Na dúvida, vale o documento original.";
+  }
+  const lista = $("grafias-lista");
+  lista.replaceChildren();
+  // Sem grafia e sem busca: a lista das grafias.
+  if (!consulta && !escolhida) {
+    $("grafias-resumo").textContent = `${grafias.length} grafias. Escolha uma ou procure um tópico em todas.`;
+    for (const grafia of grafias) {
+      const botao = document.createElement("button");
+      botao.type = "button";
+      botao.className = "item-revisao";
+      botao.dataset.sigla = grafia.sigla;
+      const nome = document.createElement("strong");
+      nome.textContent = grafia.nome;
+      const detalhe = document.createElement("span");
+      detalhe.className = "revisao-onde";
+      detalhe.textContent = `${grafia.edicao ? `${grafia.edicao} · ` : ""}${grafia.itens.length} ${grafia.sigla === "Símbolos" ? "categorias" : "entradas"}`;
+      botao.append(nome, detalhe);
+      lista.append(botao);
+    }
     return;
   }
-  if (nome === "liberar-dic") {
-    estado.dicionario = null;
-    estado.inibidas = new Set();
-    avisar("Dicionário", "Dicionário liberado.");
-    return;
+  const achados = procurarGrafias(consulta, sigla);
+  const LIMITE = 80;
+  const onde = escolhida ? `em ${escolhida.nome}` : "em todas as grafias";
+  $("grafias-resumo").textContent = !achados.length
+    ? `Nada encontrado ${onde}. Tente outra palavra (sem acento também vale).`
+    : `${achados.length} ${achados.length === 1 ? "entrada" : "entradas"} ${consulta ? `com “${consulta}” ` : ""}${onde}${achados.length > LIMITE ? ` (mostrando as ${LIMITE} primeiras)` : ""}.`;
+  achados.slice(0, LIMITE).forEach((achado, indice) => {
+    lista.append(entradaDeGrafia(achado, { aberta: Boolean(consulta) && (achados.length <= 3 || indice === 0), comSigla: !escolhida }));
+  });
+}
+
+function entradaDeGrafia({ grafia, item, simbolos }, { aberta, comSigla }) {
+  const caixa = document.createElement("details");
+  caixa.className = "grafia-item";
+  caixa.open = aberta;
+  const cabeca = document.createElement("summary");
+  const tema = document.createElement("strong");
+  tema.textContent = item.tema;
+  const onde = document.createElement("span");
+  onde.className = "revisao-onde";
+  onde.textContent = [comSigla ? grafia.nome : "", item.topico === item.tema ? "" : item.topico, item.id.startsWith("SB-C") ? "" : item.id].filter(Boolean).join(" · ");
+  cabeca.append(tema, " ", onde);
+  if (item.conferir || (item.simbolos || []).some((simbolo) => simbolo.conferir)) {
+    const marca = document.createElement("span");
+    marca.className = "grafia-marca";
+    marca.textContent = "conferir";
+    cabeca.append(" ", marca);
   }
-  if (nome === "carregar-dic") {
-    const entrada = document.createElement("input");
-    entrada.type = "file";
-    entrada.accept = ".txt,.dic,text/plain";
-    entrada.addEventListener("change", () => {
-      const arquivo = entrada.files[0];
-      if (!arquivo) return;
-      arquivo.text().then((texto) => {
-        const palavras = texto.split(/\s+/).map((item) => item.toLocaleLowerCase("pt")).filter((item) => /^[\p{L}'-]+$/u.test(item));
-        if (palavras.length < 20) {
-          avisar("Dicionário", "Este arquivo não é uma lista de palavras. O diciona.dic do Braille Fácil usa outro formato e não foi lido.");
-          return;
-        }
-        estado.dicionario = new Set(palavras);
-        estado.inibidas = new Set();
-        avisar("Dicionário", `${palavras.length} palavras carregadas.`);
-      });
+  caixa.append(cabeca);
+  const paragrafo = (texto, classe) => {
+    const p = document.createElement("p");
+    if (classe) p.className = classe;
+    p.textContent = texto;
+    caixa.append(p);
+  };
+  if (item.conferir) paragrafo(`Conferir: ${item.conferir}`, "grafia-conferir");
+  if (item.resumo) paragrafo(item.resumo, "grafia-resumo");
+  if (item.texto) paragrafo(item.texto);
+  for (const alerta of item.alertas || []) paragrafo(`Atenção: ${alerta}`, "grafia-conferir");
+  for (const [rotulo, itens] of [["Exemplos", item.exemplos], ["Exceções", item.excecoes], ["Observações", item.observacoes]]) {
+    if (!itens || !itens.length) continue;
+    paragrafo(rotulo, "grafia-rotulo");
+    const ul = document.createElement("ul");
+    for (const texto of itens) {
+      const li = document.createElement("li");
+      li.textContent = texto;
+      ul.append(li);
+    }
+    caixa.append(ul);
+  }
+  const todos = item.simbolos || [];
+  if (todos.length) caixa.append(tabelaDeSimbolos(simbolos, todos));
+  if (item.fonte) paragrafo(item.fonte, "revisao-onde");
+  return caixa;
+}
+
+function tabelaDeSimbolos(simbolos, todos) {
+  const bloco = document.createElement("div");
+  const comBf = todos.some((simbolo) => simbolo.bf);
+  const comAscii = todos.some((simbolo) => simbolo.ascii);
+  const tabela = document.createElement("table");
+  tabela.className = "grafia-simbolos";
+  const titulos = ["Sinal", "Nome", "Pontos", ...(comBf ? ["Braille Fácil"] : []), ...(comAscii ? ["ASCII"] : [])];
+  const cabeca = tabela.createTHead().insertRow();
+  for (const titulo of titulos) {
+    const th = document.createElement("th");
+    th.textContent = titulo;
+    cabeca.append(th);
+  }
+  const corpo = tabela.createTBody();
+  for (const simbolo of simbolos) {
+    const linha = corpo.insertRow();
+    const celulas = [simbolo.sinal, simbolo.nota ? `${simbolo.nome} (${simbolo.nota})` : simbolo.nome, simbolo.pontos || "—", ...(comBf ? [simbolo.bf] : []), ...(comAscii ? [simbolo.ascii] : [])];
+    celulas.forEach((texto, indice) => {
+      const td = linha.insertCell();
+      td.textContent = texto || "";
+      if (indice >= 3) td.className = "grafia-codigo";
     });
-    entrada.click();
-    return;
-  }
-  if (!estado.dicionario) {
-    avisar("Dicionário", "Nenhum dicionário carregado.");
-    return;
-  }
-  if (nome === "acrescentar" || nome === "inibir") {
-    const palavra = palavraNoCursor().toLocaleLowerCase("pt");
-    if (!palavra) return;
-    if (nome === "acrescentar") estado.dicionario.add(palavra);
-    else estado.inibidas.add(palavra);
-    return;
-  }
-  if (nome === "alternativas") {
-    avisar("Outras alternativas", "A lista de sugestões ficava em diciona.sug. Esse arquivo não está carregado.");
-    return;
-  }
-  const area = $("texto");
-  const texto = area.value;
-  const expr = /[\p{L}'-]+/gu;
-  let achado;
-  expr.lastIndex = area.selectionEnd;
-  while ((achado = expr.exec(texto))) {
-    const palavra = achado[0].toLocaleLowerCase("pt");
-    if (!estado.dicionario.has(palavra) && !estado.inibidas.has(palavra)) {
-      area.focus();
-      area.setSelectionRange(achado.index, achado.index + achado[0].length);
-      return;
+    if (simbolo.conferir) {
+      linha.className = "grafia-linha-conferir";
+      linha.cells[1].append(` — conferir: ${simbolo.conferir}`);
     }
   }
-  avisar("Ortografia", "Busca terminada");
-}
-
-function prepararRetoques() {
-  const caixa = $("retoques-pontos");
-  caixa.replaceChildren();
-  const nomes = ["1", "2", "3", "4", "5", "6"];
-  nomes.forEach((nome) => {
-    const rotulo = document.createElement("label");
-    rotulo.className = "cheque";
-    const caixaPonto = document.createElement("input");
-    caixaPonto.type = "checkbox";
-    caixaPonto.dataset.ponto = nome;
-    rotulo.append(caixaPonto, document.createTextNode(` ponto ${nome}`));
-    caixa.append(rotulo);
-  });
+  bloco.append(tabela);
+  if (simbolos.length < todos.length) {
+    const nota = document.createElement("p");
+    nota.className = "revisao-onde";
+    nota.append(`Mostrando ${simbolos.length} de ${todos.length} símbolos. `);
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "botao-link";
+    botao.textContent = "Mostrar todos";
+    botao.addEventListener("click", () => bloco.replaceWith(tabelaDeSimbolos(todos, todos)));
+    nota.append(botao);
+    bloco.append(nota);
+  }
+  return bloco;
 }
 
 function preencherTabela() {
@@ -1302,10 +2137,10 @@ function preencherTabela() {
 }
 
 restaurar();
-montarRecentes();
 preencherSimbolos();
 irAoInicio();
 desenhar();
+desenharAbas();
 
 $("texto").addEventListener("input", () => {
   if ($("quebra-auto").checked && !$("texto").readOnly) {
@@ -1331,10 +2166,115 @@ $("texto").addEventListener("keydown", (evento) => {
   if (desfazer && desfazerTroca()) evento.preventDefault();
 });
 $("texto").addEventListener("keydown", teclaPareada);
+// Numa linha vazia, o "<" começa um comando na coluna 1 (sai o recuo que o Enter pôs). No
+// beforeinput, vale para qualquer jeito de digitar, inclusive um comando inteiro de uma vez.
+$("texto").addEventListener("beforeinput", (evento) => {
+  const area = $("texto");
+  if (estado.trocaDoPrograma) return;
+  // Digitar ou apagar por cima de uma seleção que pega códigos: eles ficam no lugar.
+  const tipo = evento.inputType;
+  if (area.selectionStart !== area.selectionEnd && !area.readOnly && (tipo.startsWith("delete") || tipo === "insertText" || tipo === "insertLineBreak" || tipo === "insertParagraph")) {
+    const novo = tipo.startsWith("delete") ? "" : tipo === "insertText" ? evento.data ?? "" : "\n";
+    if (trocarPreservandoCodigos(area.selectionStart, area.selectionEnd, novo)) {
+      evento.preventDefault();
+      return;
+    }
+  }
+  if (evento.inputType !== "insertText" || !evento.data?.startsWith("<") || area.readOnly || area.selectionStart !== area.selectionEnd) return;
+  const troca = aoDigitarMenor(area.value, area.selectionStart, evento.data);
+  if (!troca) return;
+  evento.preventDefault();
+  trocarNoTexto(troca);
+});
+// Recortar e colar pelo teclado (Ctrl+X, Ctrl+V) com códigos na seleção: o texto sai, os
+// códigos ficam. O recortado vai inteiro para a área de transferência.
+$("texto").addEventListener("cut", (evento) => {
+  const area = $("texto");
+  const { selectionStart: de, selectionEnd: ate } = area;
+  if (area.readOnly || !trocaPreservandoCodigos(area.value, de, ate, "")) return;
+  evento.preventDefault();
+  evento.clipboardData.setData("text/plain", area.value.slice(de, ate));
+  trocarPreservandoCodigos(de, ate, "");
+});
+$("texto").addEventListener("paste", (evento) => {
+  const area = $("texto");
+  const trecho = evento.clipboardData?.getData("text/plain") ?? "";
+  if (area.readOnly || !trecho) return;
+  if (trocarPreservandoCodigos(area.selectionStart, area.selectionEnd, trecho.replace(/\r\n?/g, "\n"))) evento.preventDefault();
+});
+// Desfazer e refazer selecionam o trecho que voltou; se ele termina numa linha de código (um
+// código arrastado, um <P> apagado), o cursor sai dela, para o código não ficar aberto.
+$("texto").addEventListener("input", (evento) => {
+  if (evento.inputType !== "historyUndo" && evento.inputType !== "historyRedo") return;
+  if (pareado.codigoAberto) return;
+  const area = $("texto");
+  const fim = area.selectionEnd;
+  const ini = area.value.lastIndexOf("\n", fim - 1) + 1;
+  let ate = area.value.indexOf("\n", fim);
+  if (ate < 0) ate = area.value.length;
+  if (ehComando(area.value.slice(ini, ate))) cursorForaDoCodigo(fim, 1);
+});
+$("aviso-paginas-ver").addEventListener("click", irParaPaginaCurta);
+$("aviso-partes-fechar").addEventListener("click", () => {
+  partes.trocas = new Map();
+  mostrarAvisoDePartes();
+  $("texto").focus({ preventScroll: true });
+});
+$("st-revisao").addEventListener("click", abrirRevisao);
+$("aviso-correcoes-fechar").addEventListener("click", () => {
+  $("aviso-correcoes").hidden = true;
+  $("texto").focus({ preventScroll: true });
+});
+$("aviso-correcoes-ver").addEventListener("click", abrirRevisao);
+$("mencoes-lista").addEventListener("click", (evento) => {
+  const botao = evento.target.closest(".item-revisao");
+  if (!botao) return;
+  const item = mencoes.achadas[Number(botao.dataset.indice)];
+  if (!item) return;
+  for (const outro of $("mencoes-lista").querySelectorAll(".item-revisao.atual")) outro.classList.remove("atual");
+  botao.classList.add("atual");
+  irPara(item.linha, item.de);
+  const area = $("texto");
+  area.setSelectionRange(area.selectionStart, area.selectionStart + (item.ate - item.de));
+  atualizarStatus();
+  aposMovimentoPareado();
+});
+$("mencoes-atualizar").addEventListener("click", abrirMencoes);
+$("mencoes-fechar").addEventListener("click", () => $("mencoes").close());
+{
+  const busca = { timer: 0 };
+  $("grafias-busca").addEventListener("input", () => {
+    window.clearTimeout(busca.timer);
+    busca.timer = window.setTimeout(mostrarGrafias, 150);
+  });
+  $("grafias-qual").addEventListener("change", mostrarGrafias);
+  $("grafias-lista").addEventListener("click", (evento) => {
+    const botao = evento.target.closest("button[data-sigla]");
+    if (!botao) return;
+    $("grafias-qual").value = botao.dataset.sigla;
+    mostrarGrafias();
+  });
+  const fecharGrafias = () => {
+    $("grafias").close();
+    $("texto").focus({ preventScroll: true });
+  };
+  $("grafias").addEventListener("keydown", (evento) => {
+    if (evento.key !== "Escape") return;
+    evento.preventDefault();
+    fecharGrafias();
+  });
+  $("grafias-fechar").addEventListener("click", fecharGrafias);
+  $("sobre-fechar").addEventListener("click", () => $("sobre").close());
+}
+$("aviso-paginas-fechar").addEventListener("click", () => {
+  pareado.paginasCurtas = new Set();
+  mostrarAvisoDePaginas();
+  $("texto").focus({ preventScroll: true });
+});
 for (const evento of ["click", "keyup", "change", "input"]) document.addEventListener(evento, sincronizarPareado);
 document.addEventListener("close", sincronizarPareado, true);
 // O Chrome zera a seleção do textarea ao fechar um diálogo e devolver o foco a ele, quando o
-// texto mudou com o diálogo aberto (Perkins, símbolos...). Guarda a seleção e devolve.
+// texto mudou com o diálogo aberto (símbolos...). Guarda a seleção e devolve.
 const fecharDialogo = HTMLDialogElement.prototype.close;
 HTMLDialogElement.prototype.close = function fecharGuardandoSelecao(...argumentos) {
   const area = $("texto");
@@ -1382,8 +2322,231 @@ function seguirArrasto() {
   arrasto.rolagem = passo ? window.requestAnimationFrame(seguirArrasto) : 0;
 }
 
+// Os atalhos do menu do botão direito seguem o sistema (⌘ no Mac, Ctrl+ no Windows).
+if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+  for (const atalho of document.querySelectorAll("#menu-contexto .atalho")) atalho.textContent = atalho.textContent.replace("⌘", "Ctrl+");
+}
+
+// Botão direito no editor: recortar, copiar, colar e selecionar tudo. Clicar fora da seleção
+// leva o cursor para lá antes, como num editor comum.
+$("pareada").addEventListener("contextmenu", (evento) => {
+  evento.preventDefault();
+  fecharMenus();
+  const area = $("texto");
+  const indice = indiceDoClique(evento);
+  if (indice != null && (indice < area.selectionStart || indice > area.selectionEnd)) {
+    area.focus({ preventScroll: true });
+    irParaIndice(indice);
+    atualizarStatus();
+    posicionarCursorPareado(true);
+  }
+  const menu = $("menu-contexto");
+  const vazio = area.selectionEnd <= area.selectionStart;
+  menu.querySelector("[data-acao=recortar]").disabled = vazio || area.readOnly;
+  menu.querySelector("[data-acao=copiar]").disabled = vazio;
+  menu.querySelector("[data-acao=colar]").disabled = area.readOnly;
+  menu.hidden = false;
+  const largura = menu.offsetWidth;
+  const altura = menu.offsetHeight;
+  menu.style.left = `${Math.min(evento.clientX, window.innerWidth - largura - 4)}px`;
+  menu.style.top = `${Math.min(evento.clientY, window.innerHeight - altura - 4)}px`;
+});
+
+// Códigos (<P>, <t título>, <R+>, comentários...) não mudam ao editar o texto. Para alterar um,
+// duplo clique na etiqueta dele (ou no rótulo do <P>): a linha do código abre ali mesmo, na
+// página, com o cursor no fim. Enter ou Esc (que desfaz o que foi mudado) fecham; sair da linha
+// também fecha. Esvaziada, a linha sai do texto junto com o código.
+function codigoNoClique(alvo) {
+  const etiqueta = alvo.closest(".etiqueta");
+  if (etiqueta) return pareado.faixas[Number(etiqueta.dataset.alvo)]?.linha ?? null;
+  const quebra = alvo.closest(".faixa-quebra");
+  if (quebra && quebra.dataset.linha != null) return Number(quebra.dataset.linha);
+  return null;
+}
+
+function linhaDoTexto(valor, inicios, linha) {
+  return valor.slice(inicios[linha], (inicios[linha + 1] ?? valor.length + 1) - 1);
+}
+
+function abrirCodigo(linha) {
+  const area = $("texto");
+  area.focus({ preventScroll: true });
+  if (area.readOnly) return;
+  if (pareado.sujo || pareado.texto !== area.value) reconstruirPareado();
+  const inicios = pareado.inicios;
+  if (inicios[linha] == null) return;
+  const original = linhaDoTexto(area.value, inicios, linha);
+  pareado.codigoAberto = { linha, original, linhas: inicios.length };
+  const fim = inicios[linha] + original.length;
+  area.setSelectionRange(fim, fim);
+  pareado.ultimoIndice = fim;
+  pareado.colunaAlvo = null;
+  atualizarStatus();
+  posicionarCursorPareado(true);
+}
+
+// O código aberto ficou vazio? Tira a linha. Só quando o número de linhas é o mesmo de quando
+// abriu: senão a linha `linha` pode já ser outra. Devolve a troca feita (ou null).
+function tirarCodigoVazio() {
+  const aberto = pareado.codigoAberto;
+  pareado.codigoAberto = null;
+  const area = $("texto");
+  const inicios = iniciosDasLinhas(area.value);
+  if (!aberto || inicios.length !== aberto.linhas || linhaDoTexto(area.value, inicios, aberto.linha).trim() !== "") return null;
+  const de = inicios[aberto.linha + 1] != null ? inicios[aberto.linha] : Math.max(0, inicios[aberto.linha] - 1);
+  const ate = inicios[aberto.linha + 1] ?? area.value.length;
+  const cursor = area.selectionStart;
+  estado.trocaDoPrograma = true;
+  try {
+    trocarNoTexto({ de, ate, texto: "" });
+  } finally {
+    estado.trocaDoPrograma = false;
+  }
+  const depois = cursor >= ate ? cursor - (ate - de) : Math.min(cursor, de);
+  area.setSelectionRange(depois, depois);
+  return { de, ate };
+}
+
+// Enter ou Esc no código aberto: fecha, e o cursor desce para a linha seguinte (ou sobe, se o
+// código era a última linha). Esc devolve o texto que o código tinha ao abrir.
+function fecharCodigo(desfazer) {
+  const aberto = pareado.codigoAberto;
+  const area = $("texto");
+  let inicios = iniciosDasLinhas(area.value);
+  if (desfazer && inicios.length === aberto.linhas) {
+    const atual = linhaDoTexto(area.value, inicios, aberto.linha);
+    if (atual !== aberto.original) {
+      estado.trocaDoPrograma = true;
+      try {
+        trocarNoTexto({ de: inicios[aberto.linha], ate: inicios[aberto.linha] + atual.length, texto: aberto.original });
+      } finally {
+        estado.trocaDoPrograma = false;
+      }
+    }
+  }
+  const tirada = tirarCodigoVazio();
+  inicios = iniciosDasLinhas(area.value);
+  if (tirada) {
+    cursorForaDoCodigo(tirada.de, tirada.de < area.value.length ? 1 : -1);
+  } else if (inicios[aberto.linha + 1] != null) {
+    cursorForaDoCodigo(inicios[aberto.linha + 1], 1);
+  } else {
+    cursorForaDoCodigo(Math.max(0, inicios[aberto.linha] - 1), -1);
+  }
+  atualizarStatus();
+  posicionarCursorPareado(true);
+}
+
+// Arrastar um código: segurar a etiqueta (ou o rótulo do <P>) e soltar entre duas linhas. O
+// código vai inteiro para lá, numa linha só dele, antes ou depois da linha do texto apontada
+// (nunca no meio de um parágrafo). Uma linha amarela mostra onde ele vai cair. Um passo do Ctrl+Z.
+const arrastoCodigo = { linha: null, x: 0, y: 0, ativo: false, destino: null, marca: null };
+
+const primeiraLinhaDaFaixa = (faixa) => (faixa?.trechos?.length ? faixa.trechos[0].linha : faixa?.linha ?? null);
+const ultimaLinhaDaFaixa = (faixa) => (faixa?.trechos?.length ? faixa.trechos[faixa.trechos.length - 1].linha : faixa?.linha ?? null);
+
+// A linha do texto antes da qual o código entra, pelo ponto (x, y) da tela; null fora do editor.
+function destinoDoCodigo(x, y) {
+  const raiz = $("pareada");
+  const caixa = raiz.getBoundingClientRect();
+  const alvo = document.elementFromPoint(Math.min(Math.max(x, caixa.left + 2), caixa.right - 2), Math.min(Math.max(y, caixa.top + 2), caixa.bottom - 2));
+  if (!alvo || !raiz.contains(alvo)) return null;
+  const etiqueta = alvo.closest(".etiqueta");
+  if (etiqueta) return pareado.faixas[Number(etiqueta.dataset.alvo)]?.linha ?? null;
+  const elemento = alvo.closest(".faixa");
+  if (!elemento || elemento.dataset.i == null) return null;
+  const indice = Number(elemento.dataset.i);
+  const faixa = pareado.faixas[indice];
+  // Cabeçalho e quebra automática: o código vai para o começo da página.
+  if (primeiraLinhaDaFaixa(faixa) == null) {
+    const proxima = vizinhaVisivel(indice, 1);
+    return proxima == null ? pareado.inicios.length : primeiraLinhaDaFaixa(pareado.faixas[proxima]);
+  }
+  const caixaDaFaixa = elemento.getBoundingClientRect();
+  const cima = y < caixaDaFaixa.top + caixaDaFaixa.height / 2;
+  return cima ? primeiraLinhaDaFaixa(faixa) : ultimaLinhaDaFaixa(faixa) + 1;
+}
+
+// A linha amarela fica no topo da primeira faixa que mostra a linha `destino` (ou o que vem
+// depois dela).
+function marcarDestino(destino) {
+  const janela = janelaPareada();
+  let indice = pareado.faixas.findIndex((faixa) => (faixa.linha ?? -1) >= destino || faixa.trechos?.some((trecho) => trecho.linha >= destino));
+  if (indice < 0) indice = pareado.faixas.length;
+  if (!arrastoCodigo.marca) {
+    arrastoCodigo.marca = document.createElement("div");
+    arrastoCodigo.marca.className = "destino-codigo";
+  }
+  if (!arrastoCodigo.marca.isConnected) $("pareada").append(arrastoCodigo.marca);
+  arrastoCodigo.marca.style.top = `${janela.topo(indice)}px`;
+}
+
+function soltarCodigo() {
+  const { linha, destino } = arrastoCodigo;
+  const area = $("texto");
+  const troca = destino == null ? null : moverLinha(area.value, linha, destino);
+  if (!troca) return;
+  estado.trocaDoPrograma = true;
+  try {
+    trocarNoTexto(troca);
+  } finally {
+    estado.trocaDoPrograma = false;
+  }
+  // O cursor vai para a linha logo depois do código, onde ele caiu: a tela segue o cursor, e
+  // deixá-lo onde estava (no começo do livro, por exemplo) levava a tela para longe.
+  const n = Math.abs(troca.desloca);
+  const depois = troca.desloca > 0 ? troca.de + n : troca.ate + 1;
+  if (depois <= area.value.length) cursorForaDoCodigo(depois, 1);
+  else cursorForaDoCodigo(Math.max(0, troca.ate - n), -1);
+  atualizarStatus();
+  posicionarCursorPareado(true);
+}
+
+window.addEventListener("mousemove", (evento) => {
+  if (arrastoCodigo.linha == null) return;
+  if (!(evento.buttons & 1)) {
+    arrastoCodigo.linha = null;
+    return;
+  }
+  const raiz = $("pareada");
+  if (!arrastoCodigo.ativo) {
+    if (Math.hypot(evento.clientX - arrastoCodigo.x, evento.clientY - arrastoCodigo.y) < 5) return;
+    arrastoCodigo.ativo = true;
+    raiz.classList.add("arrastando-codigo");
+  }
+  // Perto da borda de cima ou de baixo, a tela rola.
+  const caixa = raiz.getBoundingClientRect();
+  if (evento.clientY < caixa.top + 24) raiz.scrollTop -= 20;
+  else if (evento.clientY > caixa.bottom - 24) raiz.scrollTop += 20;
+  janelaPareada().desenhar();
+  arrastoCodigo.destino = destinoDoCodigo(evento.clientX, evento.clientY);
+  if (arrastoCodigo.destino == null) arrastoCodigo.marca?.remove();
+  else marcarDestino(arrastoCodigo.destino);
+});
+window.addEventListener("mouseup", () => {
+  if (arrastoCodigo.linha == null) return;
+  const ativo = arrastoCodigo.ativo;
+  $("pareada").classList.remove("arrastando-codigo");
+  arrastoCodigo.marca?.remove();
+  if (ativo) soltarCodigo();
+  arrastoCodigo.linha = null;
+  arrastoCodigo.ativo = false;
+});
+
 $("pareada").addEventListener("mousedown", (evento) => {
   if (evento.button !== 0) return;
+  const codigo = codigoNoClique(evento.target);
+  if (codigo != null) {
+    // Um clique não faz nada (o cursor não entra no código); o segundo abre a linha dele.
+    // Segurar e arrastar leva o código para outro lugar.
+    evento.preventDefault();
+    if (evento.detail >= 2) abrirCodigo(codigo);
+    else {
+      $("texto").focus({ preventScroll: true });
+      Object.assign(arrastoCodigo, { linha: codigo, x: evento.clientX, y: evento.clientY, ativo: false, destino: null });
+    }
+    return;
+  }
   const indice = indiceDoClique(evento);
   evento.preventDefault();
   $("texto").focus({ preventScroll: true });
@@ -1417,7 +2580,15 @@ window.addEventListener("mouseup", () => {
   if (arrasto.rolagem) window.cancelAnimationFrame(arrasto.rolagem);
   arrasto.rolagem = 0;
 });
+// Configurar > Codificação: o menu marca a escolhida; o select escondido guarda o valor.
+function marcarCodificacao() {
+  const antigo = $("codigo").value === "antigo";
+  document.querySelector("[data-acao=codigo-antigo]").setAttribute("aria-checked", String(antigo));
+  document.querySelector("[data-acao=codigo-unificado]").setAttribute("aria-checked", String(!antigo));
+}
+marcarCodificacao();
 $("codigo").addEventListener("change", () => {
+  marcarCodificacao();
   desenhar();
   persistir();
 });
@@ -1454,31 +2625,15 @@ document.addEventListener("click", (evento) => {
   acao(botao.dataset.acao);
 });
 
+// Vários arquivos de uma vez: as partes do livro, cada uma numa aba (abrirArquivos).
 $("arquivo").addEventListener("change", () => {
-  const arquivo = $("arquivo").files[0];
-  if (!arquivo) return;
-  lerArquivo(arquivo).then((texto) => {
-    $("texto").value = texto;
-    estado.nome = arquivo.name;
-    estado.sujo = false;
-    irAoInicio();
-    desenhar(true);
-    persistir();
-    lembrarRecente();
-  });
+  const arquivos = [...$("arquivo").files];
+  $("arquivo").value = "";
+  if (arquivos.length) abrirArquivos(arquivos);
 });
 
 document.addEventListener("keydown", (evento) => {
-  if (evento.key === "F12") {
-    evento.preventDefault();
-    desenhar();
-  } else if (evento.key === "F9") {
-    evento.preventDefault();
-    desenhar(true);
-  } else if (evento.key === "F5") {
-    evento.preventDefault();
-    acao("cinco");
-  } else if (evento.ctrlKey && evento.key.toLowerCase() === "f") {
+  if (evento.ctrlKey && evento.key.toLowerCase() === "f") {
     evento.preventDefault();
     acao("localizar");
   } else if (evento.ctrlKey && evento.key.toLowerCase() === "a") {
@@ -1492,13 +2647,182 @@ document.addEventListener("keydown", (evento) => {
   }
 });
 
-$("config-fechar").addEventListener("click", () => {
-  $("config").close();
+// ── Configurar e o formato do arquivo ──────────────────────────────────────────────────────
+// Ao abrir, os campos de formato mostram o que o arquivo declara. Ao fechar, o que a pessoa
+// mudou num campo declarado é reescrito no comentário do arquivo (com Ctrl+Z), e o campo volta
+// ao padrão do programa, que vale para os arquivos sem declaração. Mudar o tamanho de um arquivo
+// que não declara nada grava a declaração na primeira linha.
+const formatoAberto = { padroes: null, arquivo: null };
+
+function camposDoFormato() {
+  return {
+    colunas: Number($("colunas-padrao").value) || 34,
+    linhas: Number($("linhas-padrao").value) || 28,
+    interponto: $("interponto").checked,
+    silabas: $("silabas-padrao").checked,
+  };
+}
+
+function abrirConfiguracao() {
+  const arquivo = formatoDoTexto();
+  formatoAberto.padroes = camposDoFormato();
+  formatoAberto.arquivo = arquivo;
+  if (arquivo.colunas) {
+    $("colunas-padrao").value = arquivo.colunas;
+    $("linhas-padrao").value = arquivo.linhas;
+  }
+  if (arquivo.interponto != null) $("interponto").checked = arquivo.interponto;
+  if (arquivo.silabas != null) $("silabas-padrao").checked = arquivo.silabas;
+  const declarados = [
+    arquivo.colunas ? `${arquivo.linhas} linhas × ${arquivo.colunas} caracteres` : null,
+    arquivo.interponto != null ? (arquivo.interponto ? "com interponto" : "sem interponto") : null,
+    arquivo.silabas != null ? (arquivo.silabas ? "com separação de sílabas" : "sem separação de sílabas") : null,
+  ].filter(Boolean);
+  $("formato-arquivo").hidden = !declarados.length;
+  $("formato-arquivo").textContent = declarados.length
+    ? `Este arquivo declara: ${declarados.join(", ")}. O que você mudar aqui é gravado no começo do arquivo.`
+    : "";
+  $("config").showModal();
+}
+
+function fecharConfiguracao() {
+  const { padroes, arquivo } = formatoAberto;
+  if (!padroes || !arquivo) return;
+  formatoAberto.padroes = null;
+  const escolha = camposDoFormato();
+  const trocas = [];
+  const linhas = $("texto").value.split("\n");
+  const trocar = (campo, valor) => {
+    const numero = arquivo.onde[campo];
+    const nova = reescreverFormato(linhas[numero], campo, valor);
+    if (nova !== linhas[numero]) trocas.push({ numero, nova });
+  };
+  if (arquivo.colunas && (escolha.colunas !== arquivo.colunas || escolha.linhas !== arquivo.linhas)) trocar("tamanho", escolha);
+  if (arquivo.interponto != null && escolha.interponto !== arquivo.interponto) trocar("interponto", escolha.interponto);
+  if (arquivo.silabas != null && escolha.silabas !== arquivo.silabas) trocar("silabas", escolha.silabas);
+  // Os campos declarados voltam ao padrão do programa: no arquivo, quem manda é a declaração.
+  if (arquivo.colunas) {
+    $("colunas-padrao").value = padroes.colunas;
+    $("linhas-padrao").value = padroes.linhas;
+  }
+  if (arquivo.interponto != null) $("interponto").checked = padroes.interponto;
+  if (arquivo.silabas != null) $("silabas-padrao").checked = padroes.silabas;
+  // De baixo para cima, para as posições de cima continuarem valendo.
+  for (const { numero, nova } of trocas.sort((a, b) => b.numero - a.numero)) {
+    let inicio = 0;
+    for (let i = 0; i < numero; i += 1) inicio += linhas[i].length + 1;
+    substituir(inicio, inicio + linhas[numero].length, nova);
+  }
+  const mudouTamanho = escolha.colunas !== padroes.colunas || escolha.linhas !== padroes.linhas;
+  if (!arquivo.colunas && mudouTamanho && $("texto").value.trim()) {
+    substituir(0, 0, `<*** ${escolha.linhas} linhas x ${escolha.colunas} caracteres>\n`);
+  }
+}
+
+$("config").addEventListener("close", () => {
+  fecharConfiguracao();
   desenhar();
   persistir();
 });
-$("cinco-linhas").addEventListener("change", desenharCinco);
+$("config-fechar").addEventListener("click", () => $("config").close());
 $("aviso-fechar").addEventListener("click", () => $("aviso").close());
+$("tinta-fechar").addEventListener("click", () => $("tinta-dialogo").close());
+
+// ── Revisão do livro (revisor.js) ──────────────────────────────────────────────────────────
+// Janela não modal: a lista fica aberta ao lado do texto, e clicar num item leva o cursor até
+// o trecho. Depois de corrigir, "Revisar de novo" refaz a lista.
+const revisao = { resultado: null };
+
+function abrirRevisao() {
+  revisao.resultado = revisarAtual();
+  const regras = Object.keys(revisao.resultado.resumo.porRegra).sort();
+  const seletor = $("revisao-regra");
+  const escolhida = seletor.value;
+  seletor.replaceChildren(new Option("Todas as regras", ""));
+  for (const id of regras) {
+    seletor.append(new Option(`${REGRAS[id].titulo} (${revisao.resultado.resumo.porRegra[id]})`, id));
+  }
+  if (regras.includes(escolhida)) seletor.value = escolhida;
+  mostrarRevisao();
+  if (!$("revisao").open) $("revisao").show();
+}
+
+function mostrarRevisao() {
+  const { ocorrencias, resumo } = revisao.resultado;
+  const filtro = document.querySelector('input[name="revisao-filtro"]:checked')?.value || "todos";
+  const regra = $("revisao-regra").value;
+  const visiveis = ocorrencias
+    .map((item, indice) => ({ item, indice }))
+    .filter(({ item }) => (filtro === "todos" || item.gravidade === filtro) && (!regra || item.regra === regra));
+  $("revisao-resumo").textContent = ocorrencias.length
+    ? `${resumo.erros} erro(s) e ${resumo.avisos} aviso(s). Nem todo aviso é erro: confira o trecho antes de mudar.`
+    : "Nada a apontar.";
+  const lista = $("revisao-lista");
+  lista.replaceChildren();
+  const limite = 500;
+  for (const { item, indice } of visiveis.slice(0, limite)) {
+    const li = document.createElement("li");
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = `item-revisao ${item.gravidade}`;
+    botao.dataset.indice = String(indice);
+    botao.title = REGRAS[item.regra].explicacao;
+    const onde = document.createElement("span");
+    onde.className = "revisao-onde";
+    onde.textContent = `${item.gravidade === "erro" ? "Erro" : "Aviso"} · ${item.pagina ? `pág. ${item.pagina} · ` : ""}linha ${item.linha + 1}`;
+    const titulo = document.createElement("strong");
+    titulo.textContent = item.titulo;
+    botao.append(onde, titulo);
+    const detalhe = [item.detalhe, item.sugestao].filter(Boolean).join(" ");
+    if (detalhe) {
+      const texto = document.createElement("span");
+      texto.className = "revisao-detalhe";
+      texto.textContent = detalhe;
+      botao.append(texto);
+    }
+    if (item.trecho) {
+      const trecho = document.createElement("code");
+      trecho.textContent = item.trecho;
+      botao.append(trecho);
+    }
+    li.append(botao);
+    lista.append(li);
+  }
+  if (visiveis.length > limite) {
+    const li = document.createElement("li");
+    li.className = "revisao-mais";
+    li.textContent = `Mais ${visiveis.length - limite} ocorrência(s). Use o filtro por regra para ver as outras.`;
+    lista.append(li);
+  }
+}
+
+$("revisao-lista").addEventListener("click", (evento) => {
+  const botao = evento.target.closest(".item-revisao");
+  if (!botao) return;
+  const item = revisao.resultado?.ocorrencias[Number(botao.dataset.indice)];
+  if (!item) return;
+  for (const outro of document.querySelectorAll(".item-revisao.atual")) outro.classList.remove("atual");
+  botao.classList.add("atual");
+  irPara(item.linha, item.de);
+  if (item.ate > item.de) {
+    const area = $("texto");
+    area.setSelectionRange(area.selectionStart, area.selectionStart + (item.ate - item.de));
+    atualizarStatus();
+    aposMovimentoPareado();
+  }
+});
+for (const radio of document.querySelectorAll('input[name="revisao-filtro"]')) radio.addEventListener("change", mostrarRevisao);
+$("revisao-regra").addEventListener("change", mostrarRevisao);
+$("revisao-atualizar").addEventListener("click", abrirRevisao);
+$("revisao-salvar").addEventListener("click", () => {
+  if (!revisao.resultado) return;
+  const base = estado.nome.replace(/\.txt$/i, "");
+  baixar(`${base} - revisão.txt`, relatorioRevisao(revisao.resultado, estado.nome), "text/plain;charset=utf-8");
+});
+$("revisao-fechar").addEventListener("click", () => $("revisao").close());
+$("tinta-salvar-relatorio").addEventListener("click", () => {
+  baixar(`${$("tinta-dialogo").dataset.base} - relatório da tinta.txt`, $("tinta-relatorio").textContent, "text/plain;charset=utf-8");
+});
 $("remover-quebras-cancela").addEventListener("click", () => $("remover-quebras-dialogo").close());
 $("remover-quebras-ok").addEventListener("click", () => {
   $("remover-quebras-dialogo").close();
@@ -1506,58 +2830,11 @@ $("remover-quebras-ok").addEventListener("click", () => {
 });
 $("localizar-fechar").addEventListener("click", () => $("localizar").close());
 $("substituir-fechar").addEventListener("click", () => $("substituir-dialogo").close());
-$("centrar-cancela").addEventListener("click", () => $("centrar-dialogo").close());
-$("centrar-fisica").addEventListener("click", () => {
-  $("centrar-dialogo").close();
-  centrarEscolha(true);
-});
-$("centrar-espacos").addEventListener("click", () => {
-  $("centrar-dialogo").close();
-  centrarEscolha(false);
-});
 $("quadro-cancela").addEventListener("click", () => $("quadro").close());
 $("quadro-ok").addEventListener("click", () => {
   const tipo = document.querySelector("input[name=quadro]:checked")?.value || "padrao";
   $("quadro").close();
   aplicarQuadrinho(tipo);
-});
-$("perkins-fechar").addEventListener("click", () => $("perkins").close());
-$("perkins-inserir").addEventListener("click", () => {
-  const dots = pontosPerkins();
-  const meta = metaDePontos(dots);
-  const caractere = meta == null ? unicodeDaCela(dots) : caractereMeta(meta);
-  const area = $("texto");
-  area.setRangeText(caractere, area.selectionStart, area.selectionEnd, "end");
-  estado.sujo = true;
-  desenhar();
-  persistir();
-  estado.perkins = [0, 0, 0, 0, 0, 0];
-  mostrarPerkins();
-});
-$("perkins").addEventListener("keydown", (evento) => {
-  const indice = TECLAS_PERKINS[evento.key.toLowerCase()];
-  if (evento.key === " ") {
-    evento.preventDefault();
-    estado.perkins = [0, 0, 0, 0, 0, 0];
-    mostrarPerkins();
-    return;
-  }
-  if (indice == null) return;
-  evento.preventDefault();
-  estado.perkins[indice] = estado.perkins[indice] ? 0 : 1;
-  mostrarPerkins();
-});
-$("retoques-fechar").addEventListener("click", () => $("retoques").close());
-$("retoques-aplicar").addEventListener("click", () => {
-  const bits = [1, 2, 3, 4, 5, 6].map((ponto) => (
-    $("retoques-pontos").querySelector(`[data-ponto="${ponto}"]`).checked ? "1" : "0"
-  )).join("");
-  const meta = metaDePontos(bits);
-  const caractere = meta == null ? unicodeDaCela(bits) : caractereMeta(meta);
-  const area = $("texto");
-  const fim = area.selectionEnd === area.selectionStart ? area.selectionStart + 1 : area.selectionEnd;
-  substituir(area.selectionStart, Math.min(fim, area.value.length), caractere);
-  $("retoques").close();
 });
 $("tabela-fechar").addEventListener("click", () => $("tabela").close());
 $("busca-proxima").addEventListener("click", () => {
@@ -1588,6 +2865,7 @@ $("arquivo-config").addEventListener("change", () => {
   if (!arquivo) return;
   arquivo.text().then((texto) => {
     const dados = JSON.parse(texto);
+    persistir();
     localStorage.setItem(CHAVE, JSON.stringify({ ...JSON.parse(localStorage.getItem(CHAVE) || "{}"), ...dados, texto: $("texto").value }));
     restaurar();
     desenhar();

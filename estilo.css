@@ -41,7 +41,16 @@ body {
 
 button, select, input { font: inherit; color: inherit; }
 
-.janela { background: var(--superficie); border-bottom: 1px solid var(--borda); }
+/* Cabeçalho: o logo e o nome ocupam as duas linhas (menu e ferramentas), à esquerda. */
+.janela {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  /* Menus, submenus e ferramentas 30% maiores que o resto da tela (14px). */
+  font-size: 18px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borda);
+}
+.janela > .menu, .janela > .ferramentas { grid-column: 2; }
 
 .menu {
   display: flex;
@@ -52,6 +61,27 @@ button, select, input { font: inherit; color: inherit; }
 }
 
 .menu-item { position: relative; }
+
+/* Logo e nome no canto superior esquerdo, da altura das duas linhas. */
+.marca {
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px 4px 12px;
+  border-right: 1px solid var(--borda);
+  user-select: none;
+}
+
+.marca img { display: block; width: 39px; height: 40px; }
+.ferramentas button.icone svg { width: 21px; height: 21px; }
+
+.marca-nome {
+  font-size: 29px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: #f4efe6;
+}
 
 .menu-item > button, .ferramentas button, .submenu button, .acoes-dialogo button {
   background: transparent;
@@ -92,24 +122,15 @@ button, select, input { font: inherit; color: inherit; }
 
 .submenu hr { border: 0; border-top: 1px solid var(--borda); margin: 4px 0; }
 
+/* Menu do botão direito no editor. */
+.menu-contexto { position: fixed; top: 0; left: 0; min-width: 190px; z-index: 20; color: var(--texto); font-family: "Segoe UI", sans-serif; font-size: 14px; }
+.menu-contexto button:disabled { color: var(--texto-suave); opacity: 0.5; cursor: default; }
+.menu-contexto button { display: flex; justify-content: space-between; gap: 24px; }
+.menu-contexto .atalho { color: var(--texto-suave); }
+
 .submenu .submenu { top: 0; left: 100%; }
 
-.cinco {
-  padding: 4px 10px 8px;
-  background: var(--superficie);
-  border-top: 1px solid var(--borda);
-  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
-  font-size: 20px;
-  line-height: 1.35;
-}
-
-.perkins-mostra {
-  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
-  font-size: 42px;
-  min-height: 48px;
-}
-
-.retoques, .tabela-grade { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabela-grade { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .tabela-grade button { min-width: 2.2em; }
 
@@ -121,16 +142,8 @@ dialog legend { color: var(--destaque); padding: 0 4px; }
 
 dialog label { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 
-/* Impressão: só a área montada na hora (app.js, imprimir), preto no branco. */
-.impressao { display: none; }
-@media print {
-  body[data-impressao] > :not(#impressao) { display: none !important; }
-  html:has(body[data-impressao]), body[data-impressao] { background: #fff !important; color: #000 !important; display: block; height: auto; }
-  .impressao:not([hidden]) { display: block; }
-  .impressao pre { margin: 0; white-space: pre-wrap; font-family: Consolas, "Cascadia Mono", monospace; font-size: 11pt; }
-  .impressao .folha-braille { font-family: "Segoe UI Symbol", "Segoe UI", sans-serif; font-size: 16pt; line-height: 1.25; white-space: pre; break-after: page; }
-  .impressao .folha-braille:last-child { break-after: auto; }
-}
+/* Formato declarado no começo do arquivo, acima dos campos que ele controla. */
+.nota-formato { margin: 4px 0 8px; font-size: 0.9em; color: var(--destaque); max-width: 46ch; }
 
 .ferramentas {
   display: flex;
@@ -142,7 +155,19 @@ dialog label { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
   border-bottom: 1px solid var(--borda);
 }
 
-.ferramentas.segunda { background: var(--superficie-2); }
+/* Botões de ícone: alinhamento e grifo. */
+.ferramentas button.icone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  padding: 3px 6px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  line-height: 1;
+}
+.ferramentas button.icone-negrito { font-weight: 700; }
+.ferramentas button.icone-italico { font-style: italic; }
 
 .separa {
   width: 1px;
@@ -201,6 +226,48 @@ dialog label { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
   color: var(--texto-suave);
   font-size: 13px;
 }
+
+/* Partes do livro abertas juntas: uma aba por parte. */
+.abas {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px 0;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borda);
+  overflow-x: auto;
+}
+.abas[hidden] { display: none; }
+.aba {
+  border: 1px solid var(--borda);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.aba:hover { color: var(--texto); }
+.aba[aria-selected="true"] { background: var(--superficie-2); color: var(--texto); font-weight: 600; box-shadow: inset 0 -2px 0 var(--destaque); }
+.aba.suja::after { content: " •"; color: var(--destaque); }
+
+/* Aviso de páginas a redistribuir: uma faixa acima das páginas, sem interromper a digitação. */
+.aviso-paginas {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--superficie);
+  border-bottom: 2px solid var(--destaque);
+  color: var(--texto);
+  font-size: 13px;
+}
+.aviso-paginas[hidden] { display: none; }
+.aviso-paginas::before { content: "⚠"; color: var(--destaque); }
+.aviso-paginas .texto-aviso { flex: 1; }
+.aviso-paginas button { padding: 2px 10px; }
 
 .grupo {
   display: flex;
@@ -262,6 +329,20 @@ dialog label { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 
 #st-car { flex: 1; }
 
+/* Erros da revisão: botão na barra de baixo, abre a revisão. */
+.st-revisao {
+  border: 0;
+  border-left: 1px solid var(--borda);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.st-revisao[hidden] { display: none; }
+.st-revisao:hover { background: var(--borda); color: var(--texto); }
+.st-revisao.com-erros { color: var(--destaque); font-weight: 600; }
+
 #st-doc { margin-left: auto; border-right: 0; border-left: 1px solid var(--borda); }
 
 dialog {
@@ -306,7 +387,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 .pareada {
   flex: 1;
   overflow: auto;
-  padding: 12px 16px 40vh;
+  overflow-x: hidden;
+  /* Sem recuo dos lados: a divisão entre tinta e braille fica no meio da tela. */
+  padding: 12px 0 40vh;
   /* Segue a fonte escolhida em Configurar > Fonte na tela (padrão 22). */
   --fonte: 22px;
   --altura-faixa: calc(var(--fonte) * 1.36);
@@ -315,10 +398,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 
 .faixa {
   display: grid;
-  /* 1ch medido na fonte da tinta (Consolas 20px): a coluna cabe a largura braille inteira. */
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: calc(var(--fonte) * 0.91);
-  grid-template-columns: 22px calc(var(--colunas, 34) * 1ch + 24px) auto;
+  /* Metade da tela para cada lado: a tinta (com as barras das marcações) e o braille. */
+  grid-template-columns: 22px calc(50% - 22px) 50%;
   align-items: center;
   height: var(--altura-faixa);
   white-space: pre;
@@ -330,11 +413,18 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 .lado-tinta {
   padding: 0 12px 0 6px;
   overflow: hidden;
+  /* Ocupa a altura toda da faixa, mesmo sem texto: numa linha vazia, o cursor e o destaque da
+     linha atual também aparecem (antes o lado encolhia para altura zero). */
+  align-self: stretch;
+  display: flex;
+  align-items: center;
 }
 
 .lado-braille {
   font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
-  font-size: var(--fonte);
+  /* --fonte-braille: o maior que cabe na metade e na altura da linha (app.js, tamanhoDoBraille). */
+  font-size: var(--fonte-braille, var(--fonte));
+  overflow: hidden;
   padding-left: 14px;
   border-left: 1px solid var(--papel-borda);
   align-self: stretch;
@@ -343,6 +433,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 }
 
 .faixa .escape { color: #9a9a9a; }
+
+/* Cela vazia desenhada como cela cheia invisível: mesma largura das outras (pareada.js). */
+.lado-braille .cela-vazia { color: transparent; }
+
+/* Grifo: o asterisco (e o "$" do grifo duplo) mais claro, o texto em negrito; no grifo duplo,
+   negrito e itálico. A fonte é monoespaçada, então a coluna do cursor não muda. */
+.faixa .grifo-marca { color: #a3a3a3; }
+.faixa .grifo { font-weight: 700; }
+.faixa .grifo-duplo { font-style: italic; }
 
 /* O fundo da marcação fica atrás da tinta; o braille continua limpo. */
 .faixa.marcada .lado-tinta { background: var(--fundo-marca); align-self: stretch; display: flex; align-items: center; }
@@ -360,20 +459,79 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 
 .faixa-nota { color: var(--papel-aviso); }
 
-/* Possível parágrafo partido pelo Finalizar dentro do recuo (faixas.js, corteNoRecuo). */
-.faixa.corte-recuo .lado-tinta { box-shadow: inset 3px 0 0 var(--papel-aviso); }
+/* Linha de comando (<R+>, <T título>...): como está no texto, só na tinta, em cinza. */
+.faixa-comando .lado-tinta { color: var(--papel-suave); }
 
+/* Quebra manual dentro do recuo (faixas.js, quebraNoRecuo): só uma marca discreta. */
+.faixa.quebra-recuo .lado-tinta { box-shadow: inset 2px 0 0 var(--papel-borda); }
+
+/* A quebra de página não ocupa linha (como no braille): é um traço colado entre a última linha
+   da página e o cabeçalho da seguinte, com o rótulo em cima do traço. */
 .faixa-quebra {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 22px;
+  display: block;
+  position: relative;
+  z-index: 2;
+  height: 0;
   color: var(--papel-suave);
-  font-size: 12px;
+  font-size: 11px;
 }
-.faixa-quebra::before, .faixa-quebra::after { content: ""; flex: 1; border-top: 2px solid var(--papel-texto); }
-.faixa-quebra::before { flex: 0 0 22px; }
-.faixa-quebra.automatica::before, .faixa-quebra.automatica::after { border-top: 2px dashed var(--papel-suave); }
+.faixa-quebra .rotulo-quebra {
+  position: absolute;
+  left: 30px;
+  top: 0;
+  transform: translateY(-50%);
+  padding: 0 6px;
+  line-height: 14px;
+  background: var(--papel);
+  white-space: nowrap;
+}
+.faixa-quebra::before { content: ""; position: absolute; left: 22px; right: 0; top: -1px; border-top: 2px solid var(--papel-texto); }
+.faixa-quebra.automatica::before { border-top: 2px dashed var(--papel-suave); }
+
+/* Comandos e comentários fechados: não ocupam linha (como no braille). Viram uma etiqueta na
+   divisa entre a linha de cima e a de baixo, no fim da metade da tinta; clicar abre a linha. */
+.faixa-fechada { display: block; position: relative; z-index: 3; height: 0; }
+.faixa-fechada .etiquetas {
+  position: absolute;
+  top: 0;
+  right: calc(50% + 8px);
+  transform: translateY(-50%);
+  display: flex;
+  gap: 4px;
+  max-width: calc(50% - 40px);
+}
+.etiqueta {
+  padding: 0 5px;
+  font: 11px/14px "Segoe UI", sans-serif;
+  color: var(--papel-suave);
+  background: var(--papel);
+  border: 1px solid var(--papel-borda);
+  border-radius: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  cursor: grab;
+}
+.etiqueta:hover { color: var(--papel-texto); border-color: var(--papel-suave); }
+.faixa-quebra.forcada .rotulo-quebra, .faixa-quebra[data-linha] .rotulo-quebra { cursor: grab; }
+
+/* Arrastar um código: a linha amarela mostra onde ele vai cair. */
+.pareada.arrastando-codigo, .pareada.arrastando-codigo * { cursor: grabbing !important; }
+.destino-codigo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 3px solid var(--destaque);
+  margin-top: -1px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+/* Código aberto pelo duplo clique: a linha dele na página, com moldura, enquanto é editado. */
+.faixa.codigo-aberto .lado-tinta { outline: 1px dashed var(--papel-suave); outline-offset: -2px; color: var(--papel-texto); }
+.etiqueta-comentario { font-style: italic; background: var(--comentario); }
 
 .faixa.atual .lado-tinta, .faixa.atual .lado-braille { box-shadow: inset 0 -3px 0 var(--papel-marca); }
 
@@ -415,3 +573,115 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 .sel-tinta { left: calc(6px + var(--de) * 1ch); width: calc(var(--n) * 1ch); }
 .sel-braille { left: calc(14px + var(--de) * var(--cela, 22px)); width: calc(var(--n) * var(--cela, 22px)); }
 .pareada.com-selecao .cursor-pareado { opacity: 0.6; }
+
+/* Revisão do livro: janela não modal no canto, para o texto continuar à vista. */
+#revisao {
+  position: fixed;
+  inset: auto 12px 36px auto;
+  margin: 0;
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 72vh;
+  z-index: 20;
+}
+#revisao[open] { display: flex; flex-direction: column; }
+#revisao h2 { margin-bottom: 4px; }
+/* Menções de página: mesma janela não modal da revisão. */
+#mencoes {
+  position: fixed;
+  inset: auto 12px 36px auto;
+  margin: 0;
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 72vh;
+  z-index: 20;
+}
+#mencoes[open] { display: flex; flex-direction: column; }
+#mencoes h2 { margin-bottom: 4px; }
+#mencoes-resumo { margin: 0 0 6px; font-size: 0.9em; }
+/* Consultar grafias: também não modal, um pouco mais larga (tem tabelas de símbolos). */
+#grafias {
+  position: fixed;
+  inset: auto 12px 36px auto;
+  margin: 0;
+  width: min(640px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 80vh;
+  z-index: 20;
+}
+#grafias[open] { display: flex; flex-direction: column; }
+#grafias h2 { margin-bottom: 4px; }
+.grafias-busca { display: flex; gap: 6px; margin-bottom: 6px; }
+#grafias-busca { flex: 1; min-width: 0; }
+#grafias-qual { max-width: 45%; }
+#grafias-sobre { margin: 0 0 4px; font-size: 0.85em; color: var(--texto-suave); display: flex; flex-direction: column; gap: 2px; }
+#grafias-resumo { margin: 0 0 6px; font-size: 0.9em; }
+#grafias-lista { flex: 1; overflow: auto; border: 1px solid var(--borda-forte); border-radius: 3px; }
+#grafias-lista > .item-revisao + .item-revisao, .grafia-item + .grafia-item { border-top: 1px solid var(--borda-forte); }
+.grafia-item { padding: 0 8px; }
+.grafia-item summary { padding: 6px 0; cursor: pointer; }
+.grafia-item summary:hover { background: var(--destaque-fundo); }
+.grafia-item[open] { padding-bottom: 8px; }
+.grafia-item p { margin: 4px 0; line-height: 1.4; }
+.grafia-item ul { margin: 2px 0 6px; padding-left: 20px; }
+.grafia-resumo { font-style: italic; }
+.grafia-rotulo { font-weight: bold; margin-top: 8px !important; }
+.grafia-conferir { color: var(--aviso); }
+.grafia-marca { font-size: 0.8em; color: var(--aviso); border: 1px solid var(--aviso); border-radius: 3px; padding: 0 4px; }
+.grafia-simbolos { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 0.9em; }
+.grafia-simbolos th, .grafia-simbolos td { border: 1px solid var(--borda); padding: 2px 6px; text-align: left; vertical-align: top; }
+.grafia-simbolos th { background: var(--superficie); }
+.grafia-codigo { font-family: Consolas, "Courier New", monospace; white-space: pre; }
+.grafia-linha-conferir td { color: var(--aviso); }
+.botao-link { border: 0; background: none; color: var(--destaque); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
+#sobre p { margin: 6px 0; }
+#mencoes-lista { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--borda-forte); border-radius: 3px; }
+#mencoes-lista li + li { border-top: 1px solid var(--borda-forte); }
+.item-revisao mark { background: var(--destaque); color: var(--fundo, #000); border-radius: 2px; padding: 0 1px; }
+#revisao-resumo { margin: 0 0 6px; font-size: 0.9em; }
+.revisao-filtros { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-bottom: 6px; }
+.revisao-filtros label { display: inline-flex; margin: 0; }
+#revisao-regra { max-width: 100%; }
+#revisao-lista { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--borda-forte); border-radius: 3px; }
+#revisao-lista li + li { border-top: 1px solid var(--borda-forte); }
+.item-revisao {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-left: 4px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.item-revisao:hover, .item-revisao:focus-visible, .item-revisao.atual { background: rgba(255, 255, 255, 0.08); }
+.item-revisao.erro { border-left-color: #e05a4f; }
+.item-revisao.aviso { border-left-color: var(--destaque); }
+.revisao-onde { font-size: 0.8em; opacity: 0.75; }
+.revisao-detalhe { font-size: 0.9em; }
+.item-revisao code { font-size: 0.85em; opacity: 0.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.revisao-mais { padding: 6px 8px; font-size: 0.85em; opacity: 0.75; }
+
+/* Relatório da versão tinta */
+#tinta-dialogo { max-width: 760px; width: 90vw; }
+#tinta-relatorio {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 3px;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+/* Escolha única num menu (Configurar > Codificação): a escolhida leva o sinal. */
+.submenu button[role="menuitemradio"]::before { content: "✓"; display: inline-block; width: 1.2em; visibility: hidden; }
+.submenu button[role="menuitemradio"][aria-checked="true"]::before { visibility: visible; color: var(--destaque); }
+/* Item que abre outro menu (Inserir, Codificação, Separador...): seta à direita. */
+.submenu .menu-item > button { display: flex; justify-content: space-between; gap: 18px; width: 100%; }
+.submenu .menu-item > button::after { content: "›"; color: var(--texto-suave); }

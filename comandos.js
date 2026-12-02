@@ -1,6 +1,6 @@
-// Val do Delphi (@ValLong): espaços à esquerda, sinal, "$" para hexadecimal. Num erro devolve o
-// que já leu e a posição do caractere ruim (o original usa esse valor parcial).
-function valLong(texto) {
+// Lê um número: espaços à esquerda, sinal, "$" para hexadecimal. Num erro devolve o que já leu
+// e a posição do caractere ruim (quem chama usa esse valor parcial).
+function lerNumero(texto) {
   let i = 0;
   while (texto[i] === " ") i += 1;
   let sinal = 1;
@@ -33,12 +33,12 @@ function invalido(linha) {
   };
 }
 
-// 0049BC94, o intérprete de comandos do CompilaRascunho. Devolve null quando a linha é texto.
+// O intérprete de comandos. Devolve null quando a linha é texto.
 // Campos: fecha (esvazia o parágrafo em curso antes de agir), imprimir (a linha também sai
-// como texto) e aviso (mensagem que o original mostrava).
+// como texto) e aviso (mensagem para a pessoa).
 function classificar(linha) {
-  // 0049CADB: comando é a linha que começa com "<" na coluna 1 (o fim já vem aparado por
-  // 0049BBE0); com espaço antes, é texto. "<" sozinho também é texto.
+  // Comando é a linha que começa com "<" na coluna 1 (o fim já vem aparado); com espaço
+  // antes, é texto. "<" sozinho também é texto.
   const s = linha.trimEnd();
   if (!s.startsWith("<") || s.length === 1) return null;
   if (s.toUpperCase() === "<P>") return { tipo: "quebra", fecha: true, rotulo: "quebra de página" };
@@ -50,7 +50,7 @@ function classificar(linha) {
     if (par === "+>") return { tipo: "titulo", modo: "on", fecha: true, rotulo: "título de página" };
     if (s.length >= 5 && (s[2] === "+" || s[2] === "*") && /[0-9]/.test(s[3]) && s.endsWith(">")) {
       const bruto = s.slice(3, -1);
-      const lido = valLong(bruto);
+      const lido = lerNumero(bruto);
       let numero = lido.valor;
       let aviso = null;
       if (lido.erro || numero < 1 || numero > 10000) {
@@ -84,7 +84,7 @@ function classificar(linha) {
     return COMENTARIO;
   }
   if (op === "R") {
-    if (par === "+>") return { tipo: "recuo", ligado: true, fecha: true, rotulo: "recuo de dois" };
+    if (par === "+>") return { tipo: "recuo", ligado: true, fecha: true, rotulo: "recuo" };
     if (par === "->") return { tipo: "recuo", ligado: false, fecha: true, rotulo: "sem recuo" };
     return { ...COMENTARIO, fecha: true };
   }
@@ -117,7 +117,7 @@ function classificar(linha) {
     // Sem ">" é texto. Com ">", o Val vale como página em tinta mesmo se falhar no meio
     // (fica o valor parcial), e nesse caso a linha também sai como texto.
     if (!s.endsWith(">")) return null;
-    const lido = valLong(s.slice(1, -1));
+    const lido = lerNumero(s.slice(1, -1));
     return {
       tipo: "transpaginacao",
       numero: String(lido.valor),
@@ -126,7 +126,7 @@ function classificar(linha) {
       rotulo: `página em tinta ${lido.valor}`,
     };
   }
-  // Qualquer outro caractere depois do "<": a linha é ignorada em silêncio (0049C642).
+  // Qualquer outro caractere depois do "<": a linha é ignorada em silêncio.
   // Inclui as anotações <*** ***> e as notas de configuração como <*34 caracteres x 28 linhas>.
   if (/^<\*{3}[\s\S]*\*{3}>$/.test(s)) return { ...COMENTARIO, tipo: "anotacao", rotulo: "anotação, não impressa" };
   return COMENTARIO;
@@ -189,7 +189,7 @@ function resumo(info) {
   if (info.numera) partes.push(`número desde ${info.numeroInicial ?? 1}`);
   if (info.romano) partes.push("numeração romana");
   if (info.paginaTinta) partes.push(`página em tinta ${info.paginaTinta}`);
-  if (info.recuo) partes.push("recuo de dois");
+  if (info.recuo) partes.push("recuo");
   if (info.ajuste === false) partes.push("sem auto-ajuste");
   if (info.ingles) partes.push("maiúsculas inglesas");
   if (info.margem) partes.push(`margem ${info.margem}`);
@@ -197,4 +197,83 @@ function resumo(info) {
   return partes.join(" · ");
 }
 
-export { classificar, preparar, resumo, aplicar };
+// ── Formato declarado no começo do arquivo ──────────────────────────────────────────────────
+// A produção escreve o formato do livro em comentários nas primeiras linhas, e ele vale sobre a
+// configuração do programa (um livro literário pode ter outro tamanho). Formas encontradas:
+//   <*** 28 linhas x 34 caracteres>   <*** 34 caracteres x 28 linhas >   < Caracteres 34 x 28 Linhas >
+//   <*** com interponto>   < Face A e B -- Com Interponto >
+//   <*** com separação de sílabas>   < Ímpar 3 / Par 3 -- Separar sílabas >
+// Só olha o bloco de linhas "<...>" do começo (o cabeçalho para na primeira linha de texto).
+// Devolve { colunas, linhas, interponto, silabas } com o que foi declarado e, em `onde`, a linha
+// de cada declaração, para a configuração poder reescrevê-la.
+
+const LINHAS_DO_CABECALHO = 20;
+const MEDIDA = "(linhas?|caracteres|celas|colunas)";
+
+function medidas(texto) {
+  const achadas = {};
+  const guardar = (palavra, numero) => {
+    const chave = palavra.startsWith("linha") ? "linhas" : "colunas";
+    if (achadas[chave] == null) achadas[chave] = Number(numero);
+  };
+  for (const m of texto.matchAll(new RegExp(`(\\d+)\\s*${MEDIDA}`, "gi"))) guardar(m[2].toLowerCase(), m[1]);
+  for (const m of texto.matchAll(new RegExp(`${MEDIDA}\\s*(\\d+)`, "gi"))) guardar(m[1].toLowerCase(), m[2]);
+  return achadas;
+}
+
+function formatoDoArquivo(linhas) {
+  const formato = { onde: {} };
+  for (let numero = 0; numero < Math.min(linhas.length, LINHAS_DO_CABECALHO); numero += 1) {
+    const linha = linhas[numero].trim();
+    if (!linha) continue;
+    const comando = classificar(linha);
+    if (!comando) break;
+    if (comando.tipo !== "comentario" && comando.tipo !== "anotacao") continue;
+    const texto = linha.toLowerCase();
+    const { linhas: altura, colunas } = medidas(texto);
+    if (altura && colunas && formato.colunas == null && altura >= 1 && altura <= 80 && colunas >= 4 && colunas <= 80) {
+      Object.assign(formato, { colunas, linhas: altura });
+      formato.onde.tamanho = numero;
+    }
+    if (formato.interponto == null && /interponto|face a e b/.test(texto)) {
+      formato.interponto = !/sem interponto/.test(texto);
+      formato.onde.interponto = numero;
+    }
+    // Também "<***sem hifenização>", escrito sem espaços depois dos asteriscos.
+    if (formato.silabas == null && /separa(r|ção|cao) (de )?s[íi]labas|hifeniza[çc][ãa]o/.test(texto)) {
+      formato.silabas = !/(sem|não|nao) ?(separa|hifeniza)/.test(texto);
+      formato.onde.silabas = numero;
+    }
+  }
+  return formato;
+}
+
+// A mesma declaração com outro valor, no estilo em que foi escrita.
+function reescreverFormato(linha, campo, valor) {
+  if (campo === "tamanho") {
+    return linha
+      .replace(/(\d+)(\s*linhas?)/i, (_, n, resto) => `${valor.linhas}${resto}`)
+      .replace(/(linhas?\s*)(\d+)/i, (_, antes) => `${antes}${valor.linhas}`)
+      .replace(/(\d+)(\s*(?:caracteres|celas|colunas))/i, (_, n, resto) => `${valor.colunas}${resto}`)
+      .replace(/((?:caracteres|celas|colunas)\s*)(\d+)/i, (_, antes) => `${antes}${valor.colunas}`);
+  }
+  if (campo === "interponto") {
+    if (valor) return linha.replace(/sem (interponto)/i, (_, p) => `com ${p}`).replace(/Sem (Interponto)/, "Com $1");
+    return /com interponto/i.test(linha)
+      ? linha.replace(/com (interponto)/i, (achado, p) => (achado[0] === "C" ? `Sem ${p}` : `sem ${p}`))
+      : linha.replace(/>\s*$/, " -- sem interponto>");
+  }
+  if (campo === "silabas") {
+    if (valor) {
+      return linha
+        .replace(/(sem)( ?)(separação|hifeniza)/i, (_, n, espaco, p) => `${n[0] === "S" ? "Com" : "com"}${espaco}${p}`)
+        .replace(/(não|nao) (separar)/i, (_, n, p) => (n[0] === "N" ? p[0].toUpperCase() + p.slice(1) : p));
+    }
+    return /separar s[íi]labas/i.test(linha)
+      ? linha.replace(/(separar s[íi]labas)/i, (p) => (p[0] === "S" ? `Não ${p.toLowerCase()}` : `não ${p}`))
+      : linha.replace(/com( ?)(separação|hifeniza)/i, (achado, espaco, p) => `${achado[0] === "C" ? "Sem" : "sem"}${espaco}${p}`);
+  }
+  return linha;
+}
+
+export { classificar, preparar, resumo, aplicar, formatoDoArquivo, reescreverFormato };
