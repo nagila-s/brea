@@ -87,11 +87,13 @@ Braúna
 <div><b>0</b><span>erros e avisos na conferência automática dessas páginas</span></div>
 <div><b>&lt; 0,2 s</b><span>para gerar o .docx de cada parte</span></div>
 <div><b>490</b><span>verificações automáticas em 16 arquivos de teste</span></div>
+<div><b>306</b><span>partes do acervo (cerca de 38 livros) rodadas com o código atual</span></div>
+<div><b>253 de 291</b><span>partes com todas as páginas iguais às do Braille Fácil</span></div>
 </div>
 </div>
 </header>
 <nav class="scroll" aria-label="Seções">
-<a href="#faz">O que faz</a><a href="#bf">Problemas do BF</a><a href="#tinta">Versão tinta</a><a href="#testes">Testes</a><a href="#falta">O que falta</a>
+<a href="#faz">O que faz</a><a href="#bf">Problemas do BF</a><a href="#tinta">Versão tinta</a><a href="#testes">Testes</a><a href="#acervo">Acervo</a><a href="#falta">O que falta</a>
 </nav>
 
 <main>
@@ -137,7 +139,7 @@ Braúna
 <tr><td>A tinta é reconstruída a partir das celas braille, que não têm volta única: <span class="cela">⠖</span> é “!” e “+”; <span class="cela">⠢</span> é “?” e o 5 rebaixado.</td><td>A tinta sai do texto digitado, linha a linha, com as mesmas quebras do braille.</td></tr>
 <tr><td>A paginação automática não fica gravada no arquivo. O corte pode deixar uma letra sozinha junto do hífen ou uma palavra separada entre duas páginas.</td><td>Finalizar grava as quebras sem mudar o braille. Os cortes que ferem as regras da equipe viram quebras forçadas no texto, que o BF também respeita, listadas na revisão.</td></tr>
 <tr><td>O número de página do sumário é digitado e não acompanha a paginação.</td><td>Sumário ligado aos títulos por âncoras: número e pontilhado se acertam sozinhos.</td></tr>
-<tr><td>A revisão depende de conferência manual e de um revisor improvisado (BAMF).</td><td>Revisor do livro com as regras levantadas no acervo, cada uma conferida nos 306 livros; menções de página listadas para conferir.</td></tr>
+<tr><td>A revisão depende de conferência manual e de um revisor improvisado (BAMF).</td><td>Revisor do livro com as regras levantadas no acervo, cada uma conferida nas 306 partes (cerca de 38 livros); menções de página listadas para conferir.</td></tr>
 <tr><td>Depois de editar um livro já paginado, nada avisa que uma página ficou quase vazia antes de um <code>&lt;P&gt;</code>.</td><td>Uma faixa avisa quando a página antes de um <code>&lt;P&gt;</code> fica com menos da metade das linhas (“A página I ficou com 9 de 27 linhas”), com um botão que leva até ela.</td></tr>
 <tr><td>Programa Windows instalado em cada máquina.</td><td>Roda no navegador, sem instalar nada: um arquivo só, que abre com dois cliques, com as tabelas de tradução dentro.</td></tr>
 </tbody>
@@ -186,7 +188,7 @@ Braúna
 <section class="band sep" id="testes">
 <div class="wrap">
 <h2>Testes automatizados</h2>
-<p><b>16 arquivos de teste, 2.022 linhas, 490 verificações escritas.</b> Rodam todos em cerca de 1,5 segundo, e todos passam. O teste de memória também faz 300 edições aleatórias e confere a cada 7 que o resultado é igual ao de formatar do zero.</p>
+<p><b>16 arquivos de teste, 2.022 linhas, 490 verificações escritas.</b> Rodam todos em cerca de 10 segundos, contando a parte sobre o livro inteiro, e todos passam. São testes de casos pequenos, escritos à mão; a conferência no acervo inteiro está na seção seguinte. O teste de memória também faz 300 edições aleatórias e confere a cada 7 que o resultado é igual ao de formatar do zero.</p>
 <table class="stack">
 <thead><tr><th>Arquivo</th><th>O que verifica</th><th class="n">Verificações</th></tr></thead>
 <tbody>
@@ -209,7 +211,26 @@ Braúna
 </tbody>
 <tfoot><tr><td>Total</td><td></td><td class="n">490</td></tr></tfoot>
 </table>
-<div class="alerta"><p><b>Parte dos testes não está rodando.</b> Cinco arquivos (faixas, finalizar, memória, revisor e tinta) têm uma parte que roda sobre um livro inteiro, o <i>PNLD14 Aprender Sem Barreiras LING S1 – Parte 1</i>. Esse arquivo não está no computador atual, e essa parte é pulada sem aviso.</p></div>
+<h3>Sobre um livro inteiro</h3>
+<p>Cinco arquivos (faixas, finalizar, memória, revisor e tinta) também rodam sobre o <i>PNLD14 Aprender Sem Barreiras LING S1 – Parte 1</i>, que fica na pasta acima do repositório (o livro não vai para o repositório). Em 7/12: 71 páginas e 1.791 linhas braille, uma faixa da tela por linha braille; Finalizar grava as quebras em 28×25 e em 40×30 sem mudar o braille; o revisor dá 0 erros e 3 avisos; o .docx da tinta bate com o braille página a página e linha a linha.</p>
+<div class="alerta"><p><b>Num computador sem o livro, essa parte é pulada sem aviso.</b> Os testes passam do mesmo jeito; falta o teste avisar quando o livro não está na pasta.</p></div>
+</div>
+</section>
+
+<section class="band sep" id="acervo">
+<div class="wrap">
+<h2>Conferência no acervo</h2>
+<p>Além dos testes, o código é rodado sobre o acervo de livros produzidos para o PNLD: <b>306 partes em .txt, de cerca de 38 livros</b> (Araribá Conecta, Caleidoscópio, Anytime!, Ciências Naturais…). Para 291 dessas partes existe também a tinta gerada pelo próprio Braille Fácil (233 .docm e 58 .docx), com uma linha por linha braille e as quebras de página do BF: é com ela que a paginação do Braúna é comparada.</p>
+<table class="stack">
+<thead><tr><th>Conferência</th><th>No acervo</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td>Paginação igual à do BF</td><td>291 partes com a tinta do BF</td><td>253 com todas as páginas iguais e 256 com o mesmo número de páginas. Números de cabeçalho: 16.427 iguais, 4 diferentes. Em 38 partes alguma página muda (199 pontos ao todo); em 20 delas, num ponto só.</td></tr>
+<tr><td>Quebras forçadas</td><td>306 partes</td><td>422 quebras gravadas (412 de letra sozinha junto do hífen, 10 de hífen na última linha da página), sem mudar o braille e sem nenhuma parte ganhar página. 19 cortes não cabem antes do <code>&lt;P&gt;</code> e ficam na revisão para redistribuir à mão.</td></tr>
+<tr><td>Sumário ligado aos títulos</td><td>13.615 entradas de sumário</td><td>11.153 ligadas ao título (82%), 2.462 soltas (título escrito diferente no corpo). 31 números de página estavam errados e foram acertados (erros de 1 a 3 páginas). Acertar de novo não muda nada.</td></tr>
+<tr><td>Revisor</td><td>306 partes</td><td>Roda no acervo inteiro em cerca de 2 minutos; 41 regras de erro e aviso encontram casos reais nos livros.</td></tr>
+</tbody>
+</table>
+<p class="legenda">Números refeitos em 7/12/2026 com o código do commit e7eb46d. Uma parte, <i>Araribá Conecta Português 9 – Parte 11</i>, dá 109 páginas no Braúna e 28 na tinta do BF: provavelmente o .txt e a tinta são de versões diferentes, ainda não confirmado.</p>
 </div>
 </section>
 
@@ -220,7 +241,8 @@ Braúna
 <div class="caixa">
 <h3>Testar e confirmar</h3>
 <ul>
-<li><b>Livro dos testes:</b> recolocar o PNLD14 na pasta ou trocar pelo Araribá, para a parte sobre o livro inteiro voltar a rodar.</li>
+<li><b>Conferência do acervo como comando:</b> os scripts que rodam nas 306 partes estão fora do repositório. Falta trazê-los como um comando só, para repetir a cada mudança, e fazer os testes avisarem quando o livro do PNLD14 não está na pasta.</li>
+<li><b>Paginação nas 38 partes que ainda mudam</b> em relação ao BF, a começar por <i>Português 9 – Parte 11</i> (confirmar se o .txt e a tinta são da mesma versão).</li>
 <li><b>Comparação com o revisado:</b> a do Araribá foi feita à mão; falta virar teste automático.</li>
 <li><b>Tinta em outros livros:</b> validar com a produção em livros com matemática, tabelas e imagens, e abrir os .docx no Word para revisão visual. A conferência automática lê o arquivo, não a tela do Word.</li>
 <li><b>Interações do editor:</b> proteção dos códigos, duplo clique, arrastar e o aviso de redistribuir têm testes nas funções, mas o uso com mouse e teclado foi conferido à mão, só no navegador do aplicativo (Chromium). Faltam Chrome, Edge, Safari e Firefox, Windows e trackpad.</li>
@@ -245,6 +267,6 @@ Braúna
 </section>
 </main>
 
-<footer class="band sep"><div class="wrap">Números tirados do repositório (commit e7eb46d) e da geração da tinta das partes 1 e 2 do Araribá Conecta Arte 6 com esse código, em 7/12/2026.</div></footer>
+<footer class="band sep"><div class="wrap">Números tirados do repositório (commit e7eb46d), da geração da tinta das partes 1 e 2 do Araribá Conecta Arte 6 e da conferência nas 306 partes do acervo com esse código, em 7/12/2026.</div></footer>
 </body>
 </html>
