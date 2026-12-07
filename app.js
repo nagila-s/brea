@@ -12,6 +12,7 @@ import { forcarQuebras } from "./quebras.js?edicao=1";
 import { acertarSumario, ligarSumario, titulosAncorados } from "./sumario.js?edicao=1";
 import { mencoesDePagina } from "./mencoes.js?edicao=1";
 import { grafias, procurarGrafias } from "./grafias.js?edicao=1";
+import { avisoDeFaltantes, codificarParaBrailleFacil } from "./codificacao.js?edicao=1";
 import {
   aoDigitarMenor,
   aoEnter,
@@ -559,11 +560,15 @@ function salvarTodas() {
   }
   corrigirAntesDeGravar({ todas: true });
   guardarAba();
+  const avisos = [];
   for (const aba of partes.abas) {
     if (!aba.sujo) continue;
-    baixar(aba.nome.endsWith(".txt") ? aba.nome : `${aba.nome}.txt`, aba.texto, "text/plain;charset=utf-8");
+    const { bytes, faltando } = codificarParaBrailleFacil(aba.texto);
+    baixar(aba.nome.endsWith(".txt") ? aba.nome : `${aba.nome}.txt`, bytes, "text/plain;charset=windows-1252");
+    if (faltando.length) avisos.push(`${aba.nome}: ${avisoDeFaltantes(faltando)}`);
     aba.sujo = false;
   }
+  if (avisos.length) avisar("Salvar todas as partes", avisos.join("\n\n"));
   estado.sujo = false;
   desenharAbas();
   desenhar();
@@ -1443,9 +1448,12 @@ function irAoInicio() {
   area.focus({ preventScroll: true });
 }
 
+// O arquivo sai no formato do Braille Fácil (codificacao.js): windows-1252 e CR LF, como os .txt
+// do acervo. Em UTF-8, o Braille Fácil abriria os acentos trocados.
 function salvar() {
   corrigirAntesDeGravar();
-  const blob = new Blob([$("texto").value], { type: "text/plain;charset=utf-8" });
+  const { bytes, faltando } = codificarParaBrailleFacil($("texto").value);
+  const blob = new Blob([bytes], { type: "text/plain;charset=windows-1252" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -1455,6 +1463,7 @@ function salvar() {
   estado.sujo = false;
   desenhar();
   desenharAbas();
+  if (faltando.length) avisar("Salvar", avisoDeFaltantes(faltando));
 }
 
 function novo() {

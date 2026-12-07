@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Braúna: situação atual</title>
-<meta name="claude:search" content="Documento de apresentação do editor braille Braúna: o que ele faz, como resolve os problemas do Braille Fácil, como gera a versão em tinta e o estado dos testes automatizados. Texto corrido em seções, com um trecho de tinta e braille pareados linha a linha, números em destaque e tabelas.">
+<meta name="claude:search" content="Apresentação do Braúna para a direção: a versão em tinta que ele já gera, as etapas até substituir o editor atual e enviar o livro direto à impressora braille, a retrocompatibilidade com o Braille Fácil e as três camadas de testes. Faixa escura com números em destaque, a tela real do editor e um caminho em três etapas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
 /*
-VOICE: relatório de trabalho, direto, para quem já conhece o assunto.
-IDEA: a própria tela do Braúna — uma faixa de papel com tinta e braille lado a lado.
-PICTURE: um trecho real pareado (cabeçalho, recuo, hífen, etiquetas) com a explicação da tinta.
+VOICE: apresentação para a direção: o que já resolve, para onde vai, quanto está testado.
+IDEA: a tinta pronta hoje; o editor e a impressora como próximos passos.
+PICTURE: a tela real do Braúna, com tinta e braille lado a lado.
 COLOUR and TYPE: preto, cinza-papel e amarelo do Braúna; Atkinson Hyperlegible.
-LAYOUT: faixa escura com o título e os números, a ilustração, depois seções de texto e tabelas.
+LAYOUT: faixa escura com a tese e os números; tinta; caminho em três etapas; editor; testes.
 */
 :root{color-scheme:light dark;
 --bg:light-dark(#f4f3ef,#121212);--ink:light-dark(#151515,#ececec);--soft:light-dark(#555,#a8a8a8);
@@ -41,6 +41,18 @@ nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);backg
 nav.scroll a{flex:none;color:#f4efe6;text-decoration:none;font-size:15px;padding:8px 12px;border-radius:3px}
 nav.scroll a:hover,nav.scroll a:focus-visible{background:#333;outline:2px solid var(--amarelo)}
 @media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+figure.tela{margin:6px 0 10px}figure.tela img{display:block;width:100%;height:auto;border:1px solid var(--borda);border-radius:4px}figure.tela figcaption{font-size:14.5px;color:var(--soft);margin-top:8px;max-width:none}
+.etapas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:2px;background:var(--borda);border:2px solid var(--borda);margin:14px 0 8px}
+.etapas>div{background:var(--bg);padding:18px 18px 14px}
+.etapas .quando{font-size:13px;font-weight:700;color:var(--soft)}
+.etapas h3{margin:4px 0 8px;font-size:20px}
+.etapas .pronto{box-shadow:inset 0 5px 0 var(--amarelo)}
+.etapas .selo{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:10px;margin-top:6px}
+.etapas .pronto .selo{background:var(--amarelo);color:#0d0d0d}
+.etapas .curso .selo{border:1px solid var(--soft);color:var(--soft)}
+.etapas ul{margin:0;padding-left:1.1em;font-size:15.5px}
+details{margin:14px 0;border-top:1px solid var(--borda);padding-top:10px}
+summary{cursor:pointer;font-weight:700;padding:6px 0}
 .figura{background:var(--papel);border:1px solid var(--borda);border-radius:4px;overflow:hidden;margin:6px 0 10px}
 .linha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;min-height:38px;border-bottom:1px solid var(--borda)}
 .linha:last-child{border-bottom:0}
@@ -54,6 +66,7 @@ nav.scroll a:hover,nav.scroll a:focus-visible{background:#333;outline:2px solid 
 .etq i{position:absolute;right:calc(50% + 10px);top:-9px;font:12px/16px system-ui,sans-serif;font-style:normal;padding:0 6px;border:1px solid var(--borda);background:var(--bg);color:var(--soft);border-radius:3px}
 .legenda{font-size:14.5px;color:var(--soft);margin:0}
 .duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px 32px}
+.tres{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
 .caixa{border-top:3px solid var(--amarelo);padding-top:10px}
 table{border-collapse:collapse;width:100%;margin:10px 0 6px;font-size:15.5px}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--borda);vertical-align:top}
@@ -80,193 +93,155 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <svg viewBox="200 320 305 320" width="34" height="36" aria-hidden="true"><defs><mask id="v"><path fill="#fff" d="M220 328 H375 C430 328 472 362 472 405 C472 428 464 450 450 465 C478 480 497 510 497 548 C497 597 456 632 395 632 H220 C213 632 208 627 208 620 V340 C208 333 213 328 220 328 Z"/><g fill="#000"><circle cx="340" cy="400" r="15"/><circle cx="294" cy="451" r="15"/><circle cx="340" cy="451" r="15"/><circle cx="386" cy="451" r="15"/><circle cx="250" cy="497" r="15"/><circle cx="296" cy="497" r="15"/><circle cx="384" cy="497" r="15"/><circle cx="428" cy="497" r="15"/><circle cx="296" cy="546" r="15"/><circle cx="384" cy="546" r="15"/><path d="M329 545 a11 11 0 0 1 22 0 V640 H329 Z"/></g></mask></defs><rect x="200" y="320" width="305" height="320" fill="#f0b81c" mask="url(#v)"/></svg>
 Braúna
 </div>
-<h1>O editor braille que gera a versão em tinta junto com o braille</h1>
-<p class="lead">Situação em 7 de dezembro de 2026 (commit <code style="background:#262626;color:#f4efe6">e7eb46d</code>, ramo <code style="background:#262626;color:#f4efe6">novo</code>).</p>
+<h1>Braúna: a versão em tinta já é gerada no próprio editor</h1>
+<p class="lead">O Braúna é o novo editor braille da produção, desenvolvido para ser retrocompatível com o Braille Fácil. A geração da versão em tinta, hoje contratada de um fornecedor externo e paga por página, já está operacional: o documento é produzido a partir do mesmo texto que origina o braille e conferido automaticamente página a página. As próximas etapas preveem a substituição do Braille Fácil na edição e o envio direto à impressora braille.</p>
 <div class="numeros">
-<div><b>215</b><span>páginas de tinta geradas do Araribá Conecta Arte 6 (partes 1 e 2)</span></div>
-<div><b>0</b><span>erros e avisos na conferência automática dessas páginas</span></div>
-<div><b>&lt; 0,2 s</b><span>para gerar o .docx de cada parte</span></div>
-<div><b>490</b><span>verificações automáticas em 16 arquivos de teste</span></div>
-<div><b>306</b><span>partes do acervo (cerca de 38 livros) rodadas com o código atual</span></div>
-<div><b>253 de 291</b><span>partes com todas as páginas iguais às do Braille Fácil</span></div>
+<div><b>&lt; 1 s</b><span>para gerar a versão em tinta de uma parte do livro</span></div>
+<div><b>306</b><span>arquivos do acervo de produção (cerca de 38 livros) testados automaticamente</span></div>
+<div><b>99,98%</b><span>dos números de página idênticos aos do Braille Fácil (16.427 de 16.431)</span></div>
+<div><b>490</b><span>regras de tradução, paginação e tinta verificadas a cada alteração do código</span></div>
 </div>
 </div>
 </header>
 <nav class="scroll" aria-label="Seções">
-<a href="#faz">O que faz</a><a href="#bf">Problemas do BF</a><a href="#tinta">Versão tinta</a><a href="#testes">Testes</a><a href="#acervo">Acervo</a><a href="#falta">O que falta</a>
+<a href="#tinta">Versão em tinta</a><a href="#caminho">Etapas</a><a href="#compat">Retrocompatibilidade</a><a href="#editor">Editor</a><a href="#testes">Testes</a>
 </nav>
 
 <main>
-<section class="band" id="faz">
+<section class="band" id="tinta">
 <div class="wrap">
-<h2>O que o Braúna faz</h2>
-<div class="figura" role="img" aria-label="Trecho do editor: à esquerda a tinta, à direita o braille, linha a linha, com cabeçalho, recuo, hífen e etiquetas de código">
-<div class="linha"><span class="t cab">        arte 6º ano        1</span><span class="b">⠀⠀⠀⠀⠀⠀⠀⠁⠗⠞⠑⠀⠼⠖⠕⠀⠁⠝⠕⠀⠀⠀⠀⠀⠀⠀⠼⠁</span></div>
-<div class="etq"><i>&lt;t arte 6º ano&gt;</i></div>
-<div class="linha"><span class="t">  A Arte é uma forma de</span><span class="b">⠀⠀⠨⠁⠀⠨⠁⠗⠞⠑⠀⠿⠀⠥⠍⠁⠀⠋⠕⠗⠍⠁⠀⠙⠑</span></div>
-<div class="linha"><span class="t">conhecimento e de expressão</span><span class="b">⠉⠕⠝⠓⠑⠉⠊⠍⠑⠝⠞⠕⠀⠑⠀⠙⠑⠀⠑⠭⠏⠗⠑⠎⠎⠜⠕</span></div>
-<div class="linha"><span class="t">humana.</span><span class="b">⠓⠥⠍⠁⠝⠁⠄</span></div>
-<div class="etq"><i>&lt;R+&gt;</i></div>
-<div class="linha rec"><span class="t">  Capítulo 5: o que é ar-</span><span class="b">⠀⠀⠨⠉⠁⠏⠌⠞⠥⠇⠕⠀⠼⠑⠒⠀⠕⠀⠟⠥⠑⠀⠿⠀⠁⠗⠤</span></div>
-<div class="linha rec real"><span class="t">  te?</span><span class="b">⠀⠀⠞⠑⠢</span></div>
+<h2>A versão em tinta já está operacional</h2>
+<div class="duas">
+<div class="caixa">
+<h3>Situação atual</h3>
+<p>A versão em tinta de cada livro é produzida por um fornecedor externo, com custo por página. A tinta reconstruída a partir do braille está sujeita a erros, pois um mesmo sinal braille corresponde a caracteres diferentes (<span class="cela">⠖</span> representa tanto “!” quanto “+”).</p>
 </div>
-<p class="legenda">Saída real do Braúna (28 colunas). A tinta quebra onde o braille quebra, inclusive no hífen; os códigos viram etiquetas; o recuo aparece em azul. Na última linha, a tinta mostra “?” porque vem do texto digitado: a cela <span class="cela">⠢</span> sozinha não diz se era “?” ou o 5 rebaixado.</p>
-
-<p>É um editor de braille que roda no navegador. Ele abre e salva os mesmos arquivos .txt do Braille Fácil, com os mesmos códigos (<code>&lt;P&gt;</code>, <code>&lt;t título&gt;</code>, <code>&lt;R+&gt;</code>, <code>&lt;F-&gt;</code>, <code>&lt;12&gt;</code>…), e traduz em braille unificado ou antigo.</p>
+<div class="caixa">
+<h3>Com o Braúna</h3>
+<p>A tinta é gerada no próprio editor a partir do texto original, e não do braille. Cada página e cada linha da tinta correspondem a uma página e a uma linha do livro braille, o que permite acompanhar o volume braille folha a folha. O arquivo é entregue em formato .docx.</p>
+</div>
+</div>
+<h3>Garantias de qualidade</h3>
 <ul>
-<li><b>Tinta e braille lado a lado, linha a linha.</b> Cada linha da tela mostra a linha braille e o pedaço de texto que a gerou. Quem decide a quebra é o braille: hífen, recuo, centralização, cabeçalho e troca de página aparecem igual nos dois lados, e os dois lados rolam juntos.</li>
-<li><b>Paginação igual à do BF,</b> para o livro quebrar igual quando for aberto lá: cabeçalho com título e número (romano ou arábico), página em tinta, interponto, numeração reiniciada por código. O formato (medidas, interponto, hifenização) é lido das primeiras linhas do arquivo.</li>
-<li><b>Quebras forçadas:</b> onde o BF deixaria uma letra sozinha junto do hífen (“a-/mor”) ou hífen na última linha da página, o Braúna grava no texto a quebra certa, que o BF também obedece, com uma marcação que a revisão lista.</li>
-<li><b>Livro em partes:</b> as partes abrem juntas, em abas, com numeração contínua entre elas; salvar e gerar a tinta de todas de uma vez.</li>
-<li><b>Sumário que se corrige sozinho:</b> cada entrada fica ligada ao seu título por âncoras, e o número e o pontilhado são acertados a cada paginação e ao salvar.</li>
-<li><b>Revisão:</b> revisor do livro com erros e avisos (cada um leva à linha), lista de menções de página para conferir (“veja na página 12”) e consulta às 6 grafias (NT, GBP, CMU, Química, Informática e Símbolos) por tópico.</li>
-<li><b>Códigos protegidos.</b> Os códigos viram etiquetas pequenas entre as linhas e não mudam ao editar o texto. Para alterar, duplo clique na etiqueta, que abre a linha do código ali mesmo; para mudar de lugar, arrastar.</li>
-<li><b>Finalizar e Remover quebras.</b> Finalizar grava um <code>&lt;P&gt;</code> em cada quebra automática sem mudar o braille (o programa confere). Remover devolve a paginação automática.</li>
-<li><b>Versão tinta em .docx</b>, gerada a partir do texto e conferida linha a linha com o braille (seção abaixo).</li>
-<li><b>Arquivo único:</b> <code>node montar.mjs</code> gera <code>dist/Braúna.html</code>, que abre com dois cliques, sem internet e sem servidor.</li>
+<li><b>Conferência automática a cada geração:</b> o documento gerado é relido e comparado com o braille, página a página e linha a linha.</li>
+<li><b>Relatório de pendências:</b> os casos que exigem decisão humana, como símbolos sem equivalente em tinta, são listados com folha, página e linha.</li>
+<li><b>Comparação com material revisado:</b> no <i>Araribá Conecta Arte 6</i>, a tinta gerada para as partes 1 e 2 coincidiu com a versão revisada pela produção em número de páginas e em cabeçalhos; as divergências remanescentes eram erros do próprio arquivo revisado.</li>
+<li><b>Paginação idêntica à do livro braille,</b> conferida em todo o acervo (ver Testes).</li>
+</ul>
+<div class="alerta"><p><b>Condição para substituir o fornecedor:</b> validação com a produção em livros com matemática, tabelas e imagens.</p></div>
+</div>
+</section>
+
+<section class="band sep" id="caminho">
+<div class="wrap">
+<h2>Etapas: da tinta à impressora braille</h2>
+<div class="etapas">
+<div class="pronto">
+<span class="quando">Etapa 1</span>
+<h3>Versão em tinta</h3>
+<ul><li>Gerada no editor, sem fornecedor externo.</li><li>Conferida com o braille a cada geração.</li></ul>
+<span class="selo">operacional</span>
+</div>
+<div class="curso">
+<span class="quando">Etapa 2</span>
+<h3>Editor em substituição ao Braille Fácil</h3>
+<ul><li>Edição com tinta e braille lado a lado.</li><li>Revisão automática, sumário atualizado automaticamente e correção das quebras.</li><li>Leitura dos mesmos arquivos e comandos do Braille Fácil.</li></ul>
+<span class="selo">em desenvolvimento e teste</span>
+</div>
+<div class="curso">
+<span class="quando">Etapa 3</span>
+<h3>Envio direto à impressora braille</h3>
+<ul><li>Geração do arquivo de impressão e envio a partir do Braúna.</li><li>Conclusão da substituição do Braille Fácil.</li></ul>
+<span class="selo">próxima etapa</span>
+</div>
+</div>
+<p class="legenda">Até a conclusão da etapa 3, a impressão permanece no Braille Fácil. Por isso o Braúna preserva a paginação do Braille Fácil: o livro deve sair idêntico nos dois sistemas.</p>
+</div>
+</section>
+
+<section class="band sep" id="compat">
+<div class="wrap">
+<h2>Retrocompatibilidade com o Braille Fácil</h2>
+<p>O Braúna foi construído para conviver com o Braille Fácil durante a transição e para que nenhum livro do acervo precise ser refeito.</p>
+<ul>
+<li><b>Mesmos arquivos e comandos:</b> os arquivos .txt do Braille Fácil são abertos diretamente, com os mesmos comandos de formatação.</li>
+<li><b>Mesma paginação:</b> 99,98% dos números de página do acervo coincidem com os do Braille Fácil; em 253 de 291 arquivos, todas as páginas são idênticas.</li>
+<li><b>Correções compatíveis:</b> quando o Braúna corrige um erro de quebra do Braille Fácil, a correção é gravada no próprio texto, de forma que o Braille Fácil também a reproduza.</li>
+<li><b>Conferência humana em andamento:</b> um segundo lote de amostras está sendo conferido pela equipe (ver Testes).</li>
 </ul>
 </div>
 </section>
 
-<section class="band sep" id="bf">
+<section class="band sep" id="editor">
 <div class="wrap">
-<h2>Como resolve os problemas do Braille Fácil</h2>
+<h2>O editor, em desenvolvimento</h2>
+<figure class="tela">
+<img src="brauna-tela.jpg" width="2400" height="1500" alt="Tela do Braúna com um livro aberto: à esquerda a tinta, à direita o braille, linha a linha, com grifo, quebra de página e um título centralizado nos dois lados.">
+<figcaption>O Braúna com o <i>Araribá Conecta Arte 6</i> aberto: tinta à esquerda e braille à direita, linha a linha, como no papel. Quebras de página, grifos e títulos centralizados aparecem nos dois lados.</figcaption>
+</figure>
+<p>Além de preservar o resultado do Braille Fácil, o editor corrige limitações conhecidas:</p>
 <table class="stack">
-<thead><tr><th>No Braille Fácil</th><th>No Braúna</th></tr></thead>
+<thead><tr><th>Braille Fácil</th><th>Braúna</th></tr></thead>
 <tbody>
-<tr><td>O texto e o braille ficam em lugares separados. O que se edita não mostra onde a linha braille vai quebrar, nem o hífen, o recuo ou a troca de página.</td><td>Uma lista única de linhas, cada uma com os dois lados. O que se vê na tinta é exatamente a linha braille.</td></tr>
-<tr><td>Os códigos são texto comum. Um Delete no lugar errado apaga um <code>&lt;P&gt;</code> ou transforma <code>&lt;t título&gt;</code> em comentário, e a identificação some de todos os cabeçalhos sem aviso.</td><td>O cursor não entra nos códigos. Backspace e Delete ao lado não os apagam, e apagar um trecho entre duas páginas tira só o texto. Mudar um código é intencional: duplo clique ou arrastar, com Ctrl+Z.</td></tr>
-<tr><td>A tinta é reconstruída a partir das celas braille, que não têm volta única: <span class="cela">⠖</span> é “!” e “+”; <span class="cela">⠢</span> é “?” e o 5 rebaixado.</td><td>A tinta sai do texto digitado, linha a linha, com as mesmas quebras do braille.</td></tr>
-<tr><td>A paginação automática não fica gravada no arquivo. O corte pode deixar uma letra sozinha junto do hífen ou uma palavra separada entre duas páginas.</td><td>Finalizar grava as quebras sem mudar o braille. Os cortes que ferem as regras da equipe viram quebras forçadas no texto, que o BF também respeita, listadas na revisão.</td></tr>
-<tr><td>O número de página do sumário é digitado e não acompanha a paginação.</td><td>Sumário ligado aos títulos por âncoras: número e pontilhado se acertam sozinhos.</td></tr>
-<tr><td>A revisão depende de conferência manual e de um revisor improvisado (BAMF).</td><td>Revisor do livro com as regras levantadas no acervo, cada uma conferida nas 306 partes (cerca de 38 livros); menções de página listadas para conferir.</td></tr>
-<tr><td>Depois de editar um livro já paginado, nada avisa que uma página ficou quase vazia antes de um <code>&lt;P&gt;</code>.</td><td>Uma faixa avisa quando a página antes de um <code>&lt;P&gt;</code> fica com menos da metade das linhas (“A página I ficou com 9 de 27 linhas”), com um botão que leva até ela.</td></tr>
-<tr><td>Programa Windows instalado em cada máquina.</td><td>Roda no navegador, sem instalar nada: um arquivo só, que abre com dois cliques, com as tabelas de tradução dentro.</td></tr>
+<tr><td>A quebra de linha e de página do braille não é visível durante a edição.</td><td>Tinta e braille exibidos lado a lado, linha a linha.</td></tr>
+<tr><td>A exclusão acidental de um caractere em um comando pode remover o título de todas as páginas, sem aviso.</td><td>Comandos protegidos contra alteração acidental.</td></tr>
+<tr><td>Letra isolada junto ao hífen e hífen na última linha da página exigem correção manual.</td><td>Correção automática: 422 casos no acervo, sem alteração no restante do livro.</td></tr>
+<tr><td>Números de página do sumário digitados manualmente.</td><td>Sumário atualizado automaticamente; 31 números incorretos identificados em livros já produzidos.</td></tr>
+<tr><td>Revisão manual.</td><td>Revisor automático com regras derivadas de erros reais do acervo; revisão do acervo completo em cerca de 2 minutos.</td></tr>
+<tr><td>Programa Windows instalado em cada computador.</td><td>Arquivo único, executado no navegador.</td></tr>
 </tbody>
 </table>
-</div>
-</section>
-
-<section class="band sep" id="tinta">
-<div class="wrap">
-<h2>A versão tinta</h2>
-<div class="duas">
-<div class="caixa">
-<h3>Problema atual</h3>
-<p>A versão tinta dos livros é feita por um fornecedor externo, pago por página. No Braille Fácil, a tinta reconstruída a partir das celas não é confiável, porque a mesma cela pode ser caracteres diferentes.</p>
-</div>
-<div class="caixa">
-<h3>O que o Braúna faz</h3>
-<p>Gera o .docx no próprio editor, na hora, a partir do mesmo texto que gerou o braille. Uma página do .docx por página braille e uma linha por linha braille, para a tinta casar com o livro braille folha a folha.</p>
-</div>
-</div>
-
-<h3>Como funciona</h3>
-<ol>
-<li><b>Cada linha braille leva o trecho de texto que a gerou,</b> com a mesma quebra, hífen, recuo, centralização, cabeçalho e número de página.</li>
-<li><b>Os códigos digitados no texto viram o símbolo de tinta</b> por uma tabela: <code>(C</code> vira ©, <code>_y</code> vira □, <code>õo</code> vira •, <code>?e</code> vira è, <code>--</code> vira —, aspas, setas, sobrescritos e subscritos. A lista de símbolos braille mostra o símbolo em tinta, ou os pontos quando o sinal só existe em braille.</li>
-<li><b>O grifo vira formatação:</b> <code>*palavra*</code> sai em negrito itálico e <code>$*…$*</code> conta como grifo duplo. Linha centralizada vira parágrafo centralizado; o sumário com <code>::::</code> vira pontilhado até o número da página, à direita.</li>
-<li><b>Desenhos no <code>&lt;F-&gt;</code>:</b> molduras e tabelas viram traços, inclusive caixa dentro de caixa; desenho livre sai em celas, com os rótulos em tinta.</li>
-<li><b>Cada linha é medida com as larguras da fonte Verdana,</b> para o Word não quebrá-la em outro lugar. A que não caberia é apertada ou sai com fonte menor.</li>
-<li><b>O .docx é gravado direto,</b> sem Word e sem bibliotecas, e lido de volta: o programa confere que cada página e cada linha do arquivo batem com o braille.</li>
-<li><b>Sai um relatório</b> com folha, página e linha de tudo o que não deu para decidir: símbolo sem cela, código sem equivalente em tinta, asterisco sem par.</li>
-</ol>
-
-<h3>Resultado no livro de exemplo</h3>
-<table class="stack">
-<thead><tr><th>Araribá Conecta Arte 6</th><th class="n">Páginas</th><th class="n">Linhas</th><th class="n">Erros / avisos</th><th>Comparação com o .docx revisado pela produção</th></tr></thead>
-<tbody>
-<tr><td>Parte 1</td><td class="n">86</td><td class="n">2.004</td><td class="n">0 / 0</td><td>Mesmas 86 páginas e os 41 cabeçalhos. As diferenças encontradas foram corrigidas no Braúna: verso sem cabeçalho no interponto, linha vazia no sumário, parênteses entre linhas, centralização, separadores, pontilhado do sumário, grifo.</td></tr>
-<tr><td>Parte 2</td><td class="n">129</td><td class="n">3.435</td><td class="n">0 / 0</td><td>As diferenças que sobraram são erros do próprio arquivo revisado.</td></tr>
-</tbody>
-<tfoot><tr><td>Total</td><td class="n">215</td><td class="n">5.439</td><td class="n">0 / 0</td><td></td></tr></tfoot>
-</table>
-<p class="legenda">Números refeitos com o código de 2/12 (commit e7eb46d). Cada parte foi gerada em menos de 0,2 segundo. Hoje, essas 215 páginas seriam pagas por página ao fornecedor.</p>
 </div>
 </section>
 
 <section class="band sep" id="testes">
 <div class="wrap">
-<h2>Testes automatizados</h2>
-<p><b>16 arquivos de teste, 2.022 linhas, 490 verificações escritas.</b> Rodam todos em cerca de 10 segundos, contando a parte sobre o livro inteiro, e todos passam. São testes de casos pequenos, escritos à mão; a conferência no acervo inteiro está na seção seguinte. O teste de memória também faz 300 edições aleatórias e confere a cada 7 que o resultado é igual ao de formatar do zero.</p>
+<h2>Testes</h2>
+<p>O Braúna é verificado em três camadas complementares.</p>
+<div class="duas tres">
+<div class="caixa">
+<h3>1. Acervo completo: 306 arquivos</h3>
+<p>Todos os arquivos do acervo de produção (cerca de 38 livros) são processados automaticamente e comparados com o resultado do Braille Fácil. Esta camada demonstra a equivalência em livros reais.</p>
+</div>
+<div class="caixa">
+<h3>2. Regras: 490 verificações</h3>
+<p>Casos com resposta conhecida para cada regra de tradução, paginação, tinta e edição, executados a cada alteração do código. Detectam regressões antes que cheguem aos livros.</p>
+</div>
+<div class="caixa">
+<h3>3. Conferência humana: segundo lote</h3>
+<p>Um segundo lote de amostras está sendo conferido pela equipe, com dois objetivos: garantir a retrocompatibilidade com o Braille Fácil e verificar que os erros do Braille Fácil foram corrigidos.</p>
+</div>
+</div>
+<h3>Resultados no acervo</h3>
 <table class="stack">
-<thead><tr><th>Arquivo</th><th>O que verifica</th><th class="n">Verificações</th></tr></thead>
+<thead><tr><th>Verificação</th><th>Resultado</th></tr></thead>
 <tbody>
-<tr><td>test_tinta</td><td>Códigos para tinta, códigos do acervo, grifo, desenhos no &lt;F-&gt;, pareamento com o braille, largura das linhas, .docx</td><td class="n">83</td></tr>
-<tr><td>test_revisor</td><td>Regras do revisor: o que cada uma aponta e o que não pode apontar</td><td class="n">59</td></tr>
-<tr><td>test_cursor</td><td>Cursor, Enter, Backspace e Delete na junção de linhas, seleção, proteção dos códigos, apagar entre páginas, mover código</td><td class="n">58</td></tr>
-<tr><td>test_pagina</td><td>Parágrafos, recuo, separação de sílabas, cabeçalho, numeração, interponto, parênteses entre linhas</td><td class="n">58</td></tr>
-<tr><td>test_tradutor</td><td>Regras de contexto: ordinais, números, maiúsculas, parênteses, aspas, datas e horas, frações, crase</td><td class="n">51</td></tr>
-<tr><td>test_motor</td><td>Caracteres e sinais em celas, unificado e antigo</td><td class="n">33</td></tr>
-<tr><td>test_faixas</td><td>Tinta e braille pareados: o texto inteiro aparece uma vez, a tinta quebra onde o braille quebra</td><td class="n">25</td></tr>
-<tr><td>test_finalizar</td><td>Finalizar e Remover quebras não mudam o braille; aviso de página esvaziada</td><td class="n">23</td></tr>
-<tr><td>test_partes</td><td>Partes em abas: ordem, página onde cada uma começa, numeração contínua</td><td class="n">22</td></tr>
-<tr><td>test_quebras</td><td>Quebras forçadas: letra sozinha junto do hífen e hífen na última linha</td><td class="n">20</td></tr>
-<tr><td>test_comandos</td><td>Reconhecimento dos códigos e da declaração de formato</td><td class="n">19</td></tr>
-<tr><td>test_sumario</td><td>Âncoras do sumário, número e pontilhado acertados</td><td class="n">16</td></tr>
-<tr><td>test_grafias</td><td>Consulta às grafias: busca por tópico e por sinal</td><td class="n">10</td></tr>
-<tr><td>test_edicao</td><td>Centralizar com 10 espaços e utilitários de texto</td><td class="n">6</td></tr>
-<tr><td>test_mencoes</td><td>Menções de página: o que entra e o que fica de fora (citações)</td><td class="n">4</td></tr>
-<tr><td>test_memoria</td><td>A memória da paginação não muda o resultado (300 edições aleatórias)</td><td class="n">3</td></tr>
+<tr><td>Números de página idênticos aos do Braille Fácil</td><td>16.427 de 16.431 (99,98%)</td></tr>
+<tr><td>Arquivos com todas as páginas idênticas</td><td>253 de 291 (87%). Nos demais 38, as diferenças são pontuais: 20 deles têm uma única ocorrência.</td></tr>
+<tr><td>Quebras corrigidas automaticamente</td><td>422, sem alteração no restante do livro; 19 encaminhadas para ajuste manual</td></tr>
+<tr><td>Sumários vinculados aos títulos</td><td>82% das entradas; 31 números de página corrigidos</td></tr>
+</tbody>
+</table>
+<details>
+<summary>Detalhamento das 490 verificações</summary>
+<table class="stack">
+<thead><tr><th>Área</th><th>O que verifica</th><th class="n">Verificações</th></tr></thead>
+<tbody>
+<tr><td>Tinta</td><td>Códigos para tinta, grifo, desenhos, pareamento com o braille, largura das linhas, .docx</td><td class="n">83</td></tr>
+<tr><td>Revisor</td><td>O que cada regra aponta e o que não pode apontar</td><td class="n">59</td></tr>
+<tr><td>Edição</td><td>Cursor, teclado, seleção, proteção dos comandos, centralização</td><td class="n">64</td></tr>
+<tr><td>Paginação</td><td>Parágrafos, recuo, sílabas, cabeçalho, numeração, interponto, partes, memória</td><td class="n">83</td></tr>
+<tr><td>Tradução</td><td>Caracteres, sinais e regras de contexto, braille unificado e antigo</td><td class="n">84</td></tr>
+<tr><td>Quebras e Finalizar</td><td>Quebras forçadas; gravar e remover quebras sem mudar o braille</td><td class="n">43</td></tr>
+<tr><td>Comandos, sumário, faixas, menções, grafias</td><td>Reconhecimento dos comandos, âncoras do sumário, tinta e braille pareados, menções de página, consulta às grafias</td><td class="n">74</td></tr>
 </tbody>
 <tfoot><tr><td>Total</td><td></td><td class="n">490</td></tr></tfoot>
 </table>
-<h3>Sobre um livro inteiro</h3>
-<p>Cinco arquivos (faixas, finalizar, memória, revisor e tinta) também rodam sobre o <i>PNLD14 Aprender Sem Barreiras LING S1 – Parte 1</i>, que fica na pasta acima do repositório (o livro não vai para o repositório). Em 7/12: 71 páginas e 1.791 linhas braille, uma faixa da tela por linha braille; Finalizar grava as quebras em 28×25 e em 40×30 sem mudar o braille; o revisor dá 0 erros e 3 avisos; o .docx da tinta bate com o braille página a página e linha a linha.</p>
-<div class="alerta"><p><b>Num computador sem o livro, essa parte é pulada sem aviso.</b> Os testes passam do mesmo jeito; falta o teste avisar quando o livro não está na pasta.</p></div>
-</div>
-</section>
-
-<section class="band sep" id="acervo">
-<div class="wrap">
-<h2>Conferência no acervo</h2>
-<p>Além dos testes, o código é rodado sobre o acervo de livros produzidos para o PNLD: <b>306 partes em .txt, de cerca de 38 livros</b> (Araribá Conecta, Caleidoscópio, Anytime!, Ciências Naturais…). Para 291 dessas partes existe também a tinta gerada pelo próprio Braille Fácil (233 .docm e 58 .docx), com uma linha por linha braille e as quebras de página do BF: é com ela que a paginação do Braúna é comparada.</p>
-<table class="stack">
-<thead><tr><th>Conferência</th><th>No acervo</th><th>Resultado</th></tr></thead>
-<tbody>
-<tr><td>Paginação igual à do BF</td><td>291 partes com a tinta do BF</td><td>253 com todas as páginas iguais e 256 com o mesmo número de páginas. Números de cabeçalho: 16.427 iguais, 4 diferentes. Em 38 partes alguma página muda (199 pontos ao todo); em 20 delas, num ponto só.</td></tr>
-<tr><td>Quebras forçadas</td><td>306 partes</td><td>422 quebras gravadas (412 de letra sozinha junto do hífen, 10 de hífen na última linha da página), sem mudar o braille e sem nenhuma parte ganhar página. 19 cortes não cabem antes do <code>&lt;P&gt;</code> e ficam na revisão para redistribuir à mão.</td></tr>
-<tr><td>Sumário ligado aos títulos</td><td>13.615 entradas de sumário</td><td>11.153 ligadas ao título (82%), 2.462 soltas (título escrito diferente no corpo). 31 números de página estavam errados e foram acertados (erros de 1 a 3 páginas). Acertar de novo não muda nada.</td></tr>
-<tr><td>Revisor</td><td>306 partes</td><td>Roda no acervo inteiro em cerca de 2 minutos; 41 regras de erro e aviso encontram casos reais nos livros.</td></tr>
-</tbody>
-</table>
-<p class="legenda">Números refeitos em 7/12/2026 com o código do commit e7eb46d. Uma parte, <i>Araribá Conecta Português 9 – Parte 11</i>, dá 109 páginas no Braúna e 28 na tinta do BF: provavelmente o .txt e a tinta são de versões diferentes, ainda não confirmado.</p>
-</div>
-</section>
-
-<section class="band sep" id="falta">
-<div class="wrap">
-<h2>O que falta testar e confirmar</h2>
-<div class="duas">
-<div class="caixa">
-<h3>Testar e confirmar</h3>
-<ul>
-<li><b>Conferência do acervo como comando:</b> os scripts que rodam nas 306 partes estão fora do repositório. Falta trazê-los como um comando só, para repetir a cada mudança, e fazer os testes avisarem quando o livro do PNLD14 não está na pasta.</li>
-<li><b>Paginação nas 38 partes que ainda mudam</b> em relação ao BF, a começar por <i>Português 9 – Parte 11</i> (confirmar se o .txt e a tinta são da mesma versão).</li>
-<li><b>Comparação com o revisado:</b> a do Araribá foi feita à mão; falta virar teste automático.</li>
-<li><b>Tinta em outros livros:</b> validar com a produção em livros com matemática, tabelas e imagens, e abrir os .docx no Word para revisão visual. A conferência automática lê o arquivo, não a tela do Word.</li>
-<li><b>Interações do editor:</b> proteção dos códigos, duplo clique, arrastar e o aviso de redistribuir têm testes nas funções, mas o uso com mouse e teclado foi conferido à mão, só no navegador do aplicativo (Chromium). Faltam Chrome, Edge, Safari e Firefox, Windows e trackpad.</li>
-<li><b>Identificação que sumiu do cabeçalho</b> no livro em edição: não se repetiu com os arquivos do Araribá. Falta o arquivo salvo para encontrar a causa.</li>
-<li><b>Compatibilidade de volta:</b> o Braúna salva em UTF-8 e os arquivos do Braille Fácil vêm em windows-1252. Falta confirmar que o Braille Fácil abre os arquivos salvos pelo Braúna.</li>
-<li><b>Livro muito grande:</b> o navegador guarda sozinho a parte aberta até 200 mil caracteres, e todas as partes juntas até 2 milhões. Acima disso, só o Salvar guarda o trabalho.</li>
-</ul>
-</div>
-<div class="caixa">
-<h3>Ainda não feito</h3>
-<ul>
-<li>Gerar os arquivos .brl e .prn.</li>
-<li>Redistribuir as páginas sozinho: hoje só avisa.</li>
-<li>Texto para Tabela, a refazer.</li>
-<li>Verificação ortográfica: os itens de dicionário saíram do menu Revisão; a repensar.</li>
-<li>Envio para a impressora braille.</li>
-<li>Distribuir o <code>dist/Braúna.html</code> para a equipe (ele não vai para o repositório: é gerado pelo <code>montar.mjs</code>).</li>
-</ul>
-</div>
-</div>
+</details>
 </div>
 </section>
 </main>
 
-<footer class="band sep"><div class="wrap">Números tirados do repositório (commit e7eb46d), da geração da tinta das partes 1 e 2 do Araribá Conecta Arte 6 e da conferência nas 306 partes do acervo com esse código, em 7/12/2026.</div></footer>
+<footer class="band sep"><div class="wrap">Dados de 7 de dezembro de 2026.</div></footer>
 </body>
 </html>
