@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Braúna: situação atual</title>
+<meta name="claude:search" content="Documento de apresentação do editor braille Braúna: o que ele faz, como resolve os problemas do Braille Fácil, como gera a versão em tinta e o estado dos testes automatizados. Texto corrido em seções, com um trecho de tinta e braille pareados linha a linha, números em destaque e tabelas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: relatório de trabalho, direto, para quem já conhece o assunto.
+IDEA: a própria tela do Braúna — uma faixa de papel com tinta e braille lado a lado.
+PICTURE: um trecho real pareado (cabeçalho, recuo, hífen, etiquetas) com a explicação da tinta.
+COLOUR and TYPE: preto, cinza-papel e amarelo do Braúna; Atkinson Hyperlegible.
+LAYOUT: faixa escura com o título e os números, a ilustração, depois seções de texto e tabelas.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f3ef,#121212);--ink:light-dark(#151515,#ececec);--soft:light-dark(#555,#a8a8a8);
+--papel:light-dark(#e3e3e3,#262626);--borda:light-dark(#c9c9c4,#3a3a3a);
+--escuro:#0d0d0d;--amarelo:#f0b81c;--amarelo-fundo:light-dark(rgba(240,184,28,.22),rgba(240,184,28,.16));--marca-r:light-dark(#dbe8f5,#1f2c3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1040px;margin:0 auto}
+h1,h2,h3{line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:clamp(25px,3vw,32px);margin:0 0 14px}
+h3{font-size:18px;margin:22px 0 6px}
+p,li{max-width:70ch}
+.topo{background:var(--escuro);color:#f4efe6}
+.topo .marca{display:flex;align-items:center;gap:12px;margin-bottom:22px;font-size:20px;font-weight:700}
+.topo .lead{font-size:18px;color:#d9d4c8;margin:14px 0 0}
+.numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:2px;margin-top:30px;background:#2a2a2a;border:2px solid #2a2a2a}
+.numeros div{background:var(--escuro);padding:16px 18px}
+.numeros b{display:block;font-size:clamp(28px,4vw,38px);color:var(--amarelo);line-height:1.1}
+.numeros span{font-size:14px;color:#cfcac0}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);background:#1b1b1b;border-top:1px solid #333}
+nav.scroll a{flex:none;color:#f4efe6;text-decoration:none;font-size:15px;padding:8px 12px;border-radius:3px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:#333;outline:2px solid var(--amarelo)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.figura{background:var(--papel);border:1px solid var(--borda);border-radius:4px;overflow:hidden;margin:6px 0 10px}
+.linha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;min-height:38px;border-bottom:1px solid var(--borda)}
+.linha:last-child{border-bottom:0}
+.linha>span{padding:6px 14px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.t{font-family:Consolas,"Courier New",monospace;font-size:15px}
+.b{font-family:"Apple Braille","Segoe UI Symbol","DejaVu Sans",sans-serif;font-size:19px;letter-spacing:1px;border-left:1px solid var(--borda)}
+.cab{color:var(--soft);font-style:italic}
+.rec .t{background:var(--marca-r);box-shadow:inset 4px 0 0 #5b8ec4}
+.real{background:var(--amarelo-fundo)}
+.etq{position:relative;height:0}
+.etq i{position:absolute;right:calc(50% + 10px);top:-9px;font:12px/16px system-ui,sans-serif;font-style:normal;padding:0 6px;border:1px solid var(--borda);background:var(--bg);color:var(--soft);border-radius:3px}
+.legenda{font-size:14.5px;color:var(--soft);margin:0}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px 32px}
+.caixa{border-top:3px solid var(--amarelo);padding-top:10px}
+table{border-collapse:collapse;width:100%;margin:10px 0 6px;font-size:15.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--borda);vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:700}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:700;border-bottom:0}
+.alerta{background:var(--amarelo-fundo);border-left:4px solid var(--amarelo);padding:12px 16px;margin:14px 0}
+.alerta p{margin:0}
+.cela{font-family:"Apple Braille","Segoe UI Symbol","DejaVu Sans",sans-serif;font-size:1.15em}
+code{font-family:Consolas,"Courier New",monospace;font-size:.92em;background:var(--papel);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+ul{padding-left:1.2em}li{margin:4px 0}
+.sep{border-top:1px solid var(--borda)}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:600px){
+.linha{grid-template-columns:1fr}.b{border-left:0;border-top:1px dashed var(--borda)}.etq i{right:12px}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--borda)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}.stack td.n{text-align:start}
+}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<header class="topo band">
+<div class="wrap">
+<div class="marca">
+<svg viewBox="200 320 305 320" width="34" height="36" aria-hidden="true"><defs><mask id="v"><path fill="#fff" d="M220 328 H375 C430 328 472 362 472 405 C472 428 464 450 450 465 C478 480 497 510 497 548 C497 597 456 632 395 632 H220 C213 632 208 627 208 620 V340 C208 333 213 328 220 328 Z"/><g fill="#000"><circle cx="340" cy="400" r="15"/><circle cx="294" cy="451" r="15"/><circle cx="340" cy="451" r="15"/><circle cx="386" cy="451" r="15"/><circle cx="250" cy="497" r="15"/><circle cx="296" cy="497" r="15"/><circle cx="384" cy="497" r="15"/><circle cx="428" cy="497" r="15"/><circle cx="296" cy="546" r="15"/><circle cx="384" cy="546" r="15"/><path d="M329 545 a11 11 0 0 1 22 0 V640 H329 Z"/></g></mask></defs><rect x="200" y="320" width="305" height="320" fill="#f0b81c" mask="url(#v)"/></svg>
+Braúna
+</div>
+<h1>O editor braille que gera a versão em tinta junto com o braille</h1>
+<p class="lead">Situação em 7 de dezembro de 2026 (commit <code style="background:#262626;color:#f4efe6">e7eb46d</code>, ramo <code style="background:#262626;color:#f4efe6">novo</code>).</p>
+<div class="numeros">
+<div><b>215</b><span>páginas de tinta geradas do Araribá Conecta Arte 6 (partes 1 e 2)</span></div>
+<div><b>0</b><span>erros e avisos na conferência automática dessas páginas</span></div>
+<div><b>&lt; 0,2 s</b><span>para gerar o .docx de cada parte</span></div>
+<div><b>490</b><span>verificações automáticas em 16 arquivos de teste</span></div>
+</div>
+</div>
+</header>
+<nav class="scroll" aria-label="Seções">
+<a href="#faz">O que faz</a><a href="#bf">Problemas do BF</a><a href="#tinta">Versão tinta</a><a href="#testes">Testes</a><a href="#falta">O que falta</a>
+</nav>
+
+<main>
+<section class="band" id="faz">
+<div class="wrap">
+<h2>O que o Braúna faz</h2>
+<div class="figura" role="img" aria-label="Trecho do editor: à esquerda a tinta, à direita o braille, linha a linha, com cabeçalho, recuo, hífen e etiquetas de código">
+<div class="linha"><span class="t cab">        arte 6º ano        1</span><span class="b">⠀⠀⠀⠀⠀⠀⠀⠁⠗⠞⠑⠀⠼⠖⠕⠀⠁⠝⠕⠀⠀⠀⠀⠀⠀⠀⠼⠁</span></div>
+<div class="etq"><i>&lt;t arte 6º ano&gt;</i></div>
+<div class="linha"><span class="t">  A Arte é uma forma de</span><span class="b">⠀⠀⠨⠁⠀⠨⠁⠗⠞⠑⠀⠿⠀⠥⠍⠁⠀⠋⠕⠗⠍⠁⠀⠙⠑</span></div>
+<div class="linha"><span class="t">conhecimento e de expressão</span><span class="b">⠉⠕⠝⠓⠑⠉⠊⠍⠑⠝⠞⠕⠀⠑⠀⠙⠑⠀⠑⠭⠏⠗⠑⠎⠎⠜⠕</span></div>
+<div class="linha"><span class="t">humana.</span><span class="b">⠓⠥⠍⠁⠝⠁⠄</span></div>
+<div class="etq"><i>&lt;R+&gt;</i></div>
+<div class="linha rec"><span class="t">  Capítulo 5: o que é ar-</span><span class="b">⠀⠀⠨⠉⠁⠏⠌⠞⠥⠇⠕⠀⠼⠑⠒⠀⠕⠀⠟⠥⠑⠀⠿⠀⠁⠗⠤</span></div>
+<div class="linha rec real"><span class="t">  te?</span><span class="b">⠀⠀⠞⠑⠢</span></div>
+</div>
+<p class="legenda">Saída real do Braúna (28 colunas). A tinta quebra onde o braille quebra, inclusive no hífen; os códigos viram etiquetas; o recuo aparece em azul. Na última linha, a tinta mostra “?” porque vem do texto digitado: a cela <span class="cela">⠢</span> sozinha não diz se era “?” ou o 5 rebaixado.</p>
+
+<p>É um editor de braille que roda no navegador. Ele abre e salva os mesmos arquivos .txt do Braille Fácil, com os mesmos códigos (<code>&lt;P&gt;</code>, <code>&lt;t título&gt;</code>, <code>&lt;R+&gt;</code>, <code>&lt;F-&gt;</code>, <code>&lt;12&gt;</code>…), e traduz em braille unificado ou antigo.</p>
+<ul>
+<li><b>Tinta e braille lado a lado, linha a linha.</b> Cada linha da tela mostra a linha braille e o pedaço de texto que a gerou. Quem decide a quebra é o braille: hífen, recuo, centralização, cabeçalho e troca de página aparecem igual nos dois lados, e os dois lados rolam juntos.</li>
+<li><b>Paginação igual à do BF,</b> para o livro quebrar igual quando for aberto lá: cabeçalho com título e número (romano ou arábico), página em tinta, interponto, numeração reiniciada por código. O formato (medidas, interponto, hifenização) é lido das primeiras linhas do arquivo.</li>
+<li><b>Quebras forçadas:</b> onde o BF deixaria uma letra sozinha junto do hífen (“a-/mor”) ou hífen na última linha da página, o Braúna grava no texto a quebra certa, que o BF também obedece, com uma marcação que a revisão lista.</li>
+<li><b>Livro em partes:</b> as partes abrem juntas, em abas, com numeração contínua entre elas; salvar e gerar a tinta de todas de uma vez.</li>
+<li><b>Sumário que se corrige sozinho:</b> cada entrada fica ligada ao seu título por âncoras, e o número e o pontilhado são acertados a cada paginação e ao salvar.</li>
+<li><b>Revisão:</b> revisor do livro com erros e avisos (cada um leva à linha), lista de menções de página para conferir (“veja na página 12”) e consulta às 6 grafias (NT, GBP, CMU, Química, Informática e Símbolos) por tópico.</li>
+<li><b>Códigos protegidos.</b> Os códigos viram etiquetas pequenas entre as linhas e não mudam ao editar o texto. Para alterar, duplo clique na etiqueta, que abre a linha do código ali mesmo; para mudar de lugar, arrastar.</li>
+<li><b>Finalizar e Remover quebras.</b> Finalizar grava um <code>&lt;P&gt;</code> em cada quebra automática sem mudar o braille (o programa confere). Remover devolve a paginação automática.</li>
+<li><b>Versão tinta em .docx</b>, gerada a partir do texto e conferida linha a linha com o braille (seção abaixo).</li>
+<li><b>Arquivo único:</b> <code>node montar.mjs</code> gera <code>dist/Braúna.html</code>, que abre com dois cliques, sem internet e sem servidor.</li>
+</ul>
+</div>
+</section>
+
+<section class="band sep" id="bf">
+<div class="wrap">
+<h2>Como resolve os problemas do Braille Fácil</h2>
+<table class="stack">
+<thead><tr><th>No Braille Fácil</th><th>No Braúna</th></tr></thead>
+<tbody>
+<tr><td>O texto e o braille ficam em lugares separados. O que se edita não mostra onde a linha braille vai quebrar, nem o hífen, o recuo ou a troca de página.</td><td>Uma lista única de linhas, cada uma com os dois lados. O que se vê na tinta é exatamente a linha braille.</td></tr>
+<tr><td>Os códigos são texto comum. Um Delete no lugar errado apaga um <code>&lt;P&gt;</code> ou transforma <code>&lt;t título&gt;</code> em comentário, e a identificação some de todos os cabeçalhos sem aviso.</td><td>O cursor não entra nos códigos. Backspace e Delete ao lado não os apagam, e apagar um trecho entre duas páginas tira só o texto. Mudar um código é intencional: duplo clique ou arrastar, com Ctrl+Z.</td></tr>
+<tr><td>A tinta é reconstruída a partir das celas braille, que não têm volta única: <span class="cela">⠖</span> é “!” e “+”; <span class="cela">⠢</span> é “?” e o 5 rebaixado.</td><td>A tinta sai do texto digitado, linha a linha, com as mesmas quebras do braille.</td></tr>
+<tr><td>A paginação automática não fica gravada no arquivo. O corte pode deixar uma letra sozinha junto do hífen ou uma palavra separada entre duas páginas.</td><td>Finalizar grava as quebras sem mudar o braille. Os cortes que ferem as regras da equipe viram quebras forçadas no texto, que o BF também respeita, listadas na revisão.</td></tr>
+<tr><td>O número de página do sumário é digitado e não acompanha a paginação.</td><td>Sumário ligado aos títulos por âncoras: número e pontilhado se acertam sozinhos.</td></tr>
+<tr><td>A revisão depende de conferência manual e de um revisor improvisado (BAMF).</td><td>Revisor do livro com as regras levantadas no acervo, cada uma conferida nos 306 livros; menções de página listadas para conferir.</td></tr>
+<tr><td>Depois de editar um livro já paginado, nada avisa que uma página ficou quase vazia antes de um <code>&lt;P&gt;</code>.</td><td>Uma faixa avisa quando a página antes de um <code>&lt;P&gt;</code> fica com menos da metade das linhas (“A página I ficou com 9 de 27 linhas”), com um botão que leva até ela.</td></tr>
+<tr><td>Programa Windows instalado em cada máquina.</td><td>Roda no navegador, sem instalar nada: um arquivo só, que abre com dois cliques, com as tabelas de tradução dentro.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="band sep" id="tinta">
+<div class="wrap">
+<h2>A versão tinta</h2>
+<div class="duas">
+<div class="caixa">
+<h3>Problema atual</h3>
+<p>A versão tinta dos livros é feita por um fornecedor externo, pago por página. No Braille Fácil, a tinta reconstruída a partir das celas não é confiável, porque a mesma cela pode ser caracteres diferentes.</p>
+</div>
+<div class="caixa">
+<h3>O que o Braúna faz</h3>
+<p>Gera o .docx no próprio editor, na hora, a partir do mesmo texto que gerou o braille. Uma página do .docx por página braille e uma linha por linha braille, para a tinta casar com o livro braille folha a folha.</p>
+</div>
+</div>
+
+<h3>Como funciona</h3>
+<ol>
+<li><b>Cada linha braille leva o trecho de texto que a gerou,</b> com a mesma quebra, hífen, recuo, centralização, cabeçalho e número de página.</li>
+<li><b>Os códigos digitados no texto viram o símbolo de tinta</b> por uma tabela: <code>(C</code> vira ©, <code>_y</code> vira □, <code>õo</code> vira •, <code>?e</code> vira è, <code>--</code> vira —, aspas, setas, sobrescritos e subscritos. A lista de símbolos braille mostra o símbolo em tinta, ou os pontos quando o sinal só existe em braille.</li>
+<li><b>O grifo vira formatação:</b> <code>*palavra*</code> sai em negrito itálico e <code>$*…$*</code> conta como grifo duplo. Linha centralizada vira parágrafo centralizado; o sumário com <code>::::</code> vira pontilhado até o número da página, à direita.</li>
+<li><b>Desenhos no <code>&lt;F-&gt;</code>:</b> molduras e tabelas viram traços, inclusive caixa dentro de caixa; desenho livre sai em celas, com os rótulos em tinta.</li>
+<li><b>Cada linha é medida com as larguras da fonte Verdana,</b> para o Word não quebrá-la em outro lugar. A que não caberia é apertada ou sai com fonte menor.</li>
+<li><b>O .docx é gravado direto,</b> sem Word e sem bibliotecas, e lido de volta: o programa confere que cada página e cada linha do arquivo batem com o braille.</li>
+<li><b>Sai um relatório</b> com folha, página e linha de tudo o que não deu para decidir: símbolo sem cela, código sem equivalente em tinta, asterisco sem par.</li>
+</ol>
+
+<h3>Resultado no livro de exemplo</h3>
+<table class="stack">
+<thead><tr><th>Araribá Conecta Arte 6</th><th class="n">Páginas</th><th class="n">Linhas</th><th class="n">Erros / avisos</th><th>Comparação com o .docx revisado pela produção</th></tr></thead>
+<tbody>
+<tr><td>Parte 1</td><td class="n">86</td><td class="n">2.004</td><td class="n">0 / 0</td><td>Mesmas 86 páginas e os 41 cabeçalhos. As diferenças encontradas foram corrigidas no Braúna: verso sem cabeçalho no interponto, linha vazia no sumário, parênteses entre linhas, centralização, separadores, pontilhado do sumário, grifo.</td></tr>
+<tr><td>Parte 2</td><td class="n">129</td><td class="n">3.435</td><td class="n">0 / 0</td><td>As diferenças que sobraram são erros do próprio arquivo revisado.</td></tr>
+</tbody>
+<tfoot><tr><td>Total</td><td class="n">215</td><td class="n">5.439</td><td class="n">0 / 0</td><td></td></tr></tfoot>
+</table>
+<p class="legenda">Números refeitos com o código de 2/12 (commit e7eb46d). Cada parte foi gerada em menos de 0,2 segundo. Hoje, essas 215 páginas seriam pagas por página ao fornecedor.</p>
+</div>
+</section>
+
+<section class="band sep" id="testes">
+<div class="wrap">
+<h2>Testes automatizados</h2>
+<p><b>16 arquivos de teste, 2.022 linhas, 490 verificações escritas.</b> Rodam todos em cerca de 1,5 segundo, e todos passam. O teste de memória também faz 300 edições aleatórias e confere a cada 7 que o resultado é igual ao de formatar do zero.</p>
+<table class="stack">
+<thead><tr><th>Arquivo</th><th>O que verifica</th><th class="n">Verificações</th></tr></thead>
+<tbody>
+<tr><td>test_tinta</td><td>Códigos para tinta, códigos do acervo, grifo, desenhos no &lt;F-&gt;, pareamento com o braille, largura das linhas, .docx</td><td class="n">83</td></tr>
+<tr><td>test_revisor</td><td>Regras do revisor: o que cada uma aponta e o que não pode apontar</td><td class="n">59</td></tr>
+<tr><td>test_cursor</td><td>Cursor, Enter, Backspace e Delete na junção de linhas, seleção, proteção dos códigos, apagar entre páginas, mover código</td><td class="n">58</td></tr>
+<tr><td>test_pagina</td><td>Parágrafos, recuo, separação de sílabas, cabeçalho, numeração, interponto, parênteses entre linhas</td><td class="n">58</td></tr>
+<tr><td>test_tradutor</td><td>Regras de contexto: ordinais, números, maiúsculas, parênteses, aspas, datas e horas, frações, crase</td><td class="n">51</td></tr>
+<tr><td>test_motor</td><td>Caracteres e sinais em celas, unificado e antigo</td><td class="n">33</td></tr>
+<tr><td>test_faixas</td><td>Tinta e braille pareados: o texto inteiro aparece uma vez, a tinta quebra onde o braille quebra</td><td class="n">25</td></tr>
+<tr><td>test_finalizar</td><td>Finalizar e Remover quebras não mudam o braille; aviso de página esvaziada</td><td class="n">23</td></tr>
+<tr><td>test_partes</td><td>Partes em abas: ordem, página onde cada uma começa, numeração contínua</td><td class="n">22</td></tr>
+<tr><td>test_quebras</td><td>Quebras forçadas: letra sozinha junto do hífen e hífen na última linha</td><td class="n">20</td></tr>
+<tr><td>test_comandos</td><td>Reconhecimento dos códigos e da declaração de formato</td><td class="n">19</td></tr>
+<tr><td>test_sumario</td><td>Âncoras do sumário, número e pontilhado acertados</td><td class="n">16</td></tr>
+<tr><td>test_grafias</td><td>Consulta às grafias: busca por tópico e por sinal</td><td class="n">10</td></tr>
+<tr><td>test_edicao</td><td>Centralizar com 10 espaços e utilitários de texto</td><td class="n">6</td></tr>
+<tr><td>test_mencoes</td><td>Menções de página: o que entra e o que fica de fora (citações)</td><td class="n">4</td></tr>
+<tr><td>test_memoria</td><td>A memória da paginação não muda o resultado (300 edições aleatórias)</td><td class="n">3</td></tr>
+</tbody>
+<tfoot><tr><td>Total</td><td></td><td class="n">490</td></tr></tfoot>
+</table>
+<div class="alerta"><p><b>Parte dos testes não está rodando.</b> Cinco arquivos (faixas, finalizar, memória, revisor e tinta) têm uma parte que roda sobre um livro inteiro, o <i>PNLD14 Aprender Sem Barreiras LING S1 – Parte 1</i>. Esse arquivo não está no computador atual, e essa parte é pulada sem aviso.</p></div>
+</div>
+</section>
+
+<section class="band sep" id="falta">
+<div class="wrap">
+<h2>O que falta testar e confirmar</h2>
+<div class="duas">
+<div class="caixa">
+<h3>Testar e confirmar</h3>
+<ul>
+<li><b>Livro dos testes:</b> recolocar o PNLD14 na pasta ou trocar pelo Araribá, para a parte sobre o livro inteiro voltar a rodar.</li>
+<li><b>Comparação com o revisado:</b> a do Araribá foi feita à mão; falta virar teste automático.</li>
+<li><b>Tinta em outros livros:</b> validar com a produção em livros com matemática, tabelas e imagens, e abrir os .docx no Word para revisão visual. A conferência automática lê o arquivo, não a tela do Word.</li>
+<li><b>Interações do editor:</b> proteção dos códigos, duplo clique, arrastar e o aviso de redistribuir têm testes nas funções, mas o uso com mouse e teclado foi conferido à mão, só no navegador do aplicativo (Chromium). Faltam Chrome, Edge, Safari e Firefox, Windows e trackpad.</li>
+<li><b>Identificação que sumiu do cabeçalho</b> no livro em edição: não se repetiu com os arquivos do Araribá. Falta o arquivo salvo para encontrar a causa.</li>
+<li><b>Compatibilidade de volta:</b> o Braúna salva em UTF-8 e os arquivos do Braille Fácil vêm em windows-1252. Falta confirmar que o Braille Fácil abre os arquivos salvos pelo Braúna.</li>
+<li><b>Livro muito grande:</b> o navegador guarda sozinho a parte aberta até 200 mil caracteres, e todas as partes juntas até 2 milhões. Acima disso, só o Salvar guarda o trabalho.</li>
+</ul>
+</div>
+<div class="caixa">
+<h3>Ainda não feito</h3>
+<ul>
+<li>Gerar os arquivos .brl e .prn.</li>
+<li>Redistribuir as páginas sozinho: hoje só avisa.</li>
+<li>Texto para Tabela, a refazer.</li>
+<li>Verificação ortográfica: os itens de dicionário saíram do menu Revisão; a repensar.</li>
+<li>Envio para a impressora braille.</li>
+<li>Distribuir o <code>dist/Braúna.html</code> para a equipe (ele não vai para o repositório: é gerado pelo <code>montar.mjs</code>).</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+</main>
+
+<footer class="band sep"><div class="wrap">Números tirados do repositório (commit e7eb46d) e da geração da tinta das partes 1 e 2 do Araribá Conecta Arte 6 com esse código, em 7/12/2026.</div></footer>
+</body>
+</html>
