@@ -177,3 +177,11 @@ A tinta gerada foi comparada linha a linha com o .docx revisado pela produção,
 - **Ajuda:** Tabela de caracteres, Consultar grafias e Sobre o Braúna (02/12: saíram os itens de atualização). Consultar grafias é uma janela não modal com as 6 grafias (NT, GBP, CMU, Química, Informática e Tabela de Símbolos) e busca por tópico, sem acento. Os dados ficam em `grafias_dados.js`, gerado por `node gerar_grafias.mjs` a partir dos JSON em `D:\teste braúna\grafias`; os pontos que o levantamento achou errados nos JSON aparecem marcados “conferir”.
 - **Barra de ferramentas (uma linha só):** centralizar e alinhar à esquerda, B e I, e os códigos `<P>`, R±, F±, S± e I±.
 - **Saíram:** o menu Gráficos inteiro; de Utilitários, alto-relevo, macro-processador, retoques em braille, conversões DOS/Windows, eliminar formatações e folhear anotações. Os comandos de gráfico que já estão num texto (`<G ...>`) continuam sendo lidos pela paginação.
+
+## Formato do arquivo salvo
+
+- **Salvar e Salvar todas as partes gravam no formato do Braille Fácil** (`codificacao.js`, 07/12): windows-1252, um byte por caractere, e fim de linha CR LF, como os .txt do acervo. Em UTF-8, o Braille Fácil abriria os acentos trocados.
+- Abrir e salvar um arquivo do acervo devolve os mesmos bytes (conferido nas partes 1 e 2 do Araribá Conecta Arte 6).
+- O Braúna só grava no texto caracteres do windows-1252: os símbolos que ele insere são códigos do Braille Fácil (o marcador é `õo`; o ● só aparece no .docx da tinta). O que vier fora disso em texto colado do Word ou de sites (→, ≥, o sinal de menos tipográfico, emoji) é gravado como "?", e um aviso diz qual caractere e em que linha.
+- O .docx da tinta não muda: ele é XML em UTF-8 e não é aberto no Braille Fácil.
+- Os relatórios (revisão e tinta) continuam em UTF-8: são para ler, não para o Braille Fácil.

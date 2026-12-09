@@ -372,4 +372,53 @@ if (existsSync(livro)) {
   console.log(relatorioTinta(tinta, conferencia).split("\n").slice(0, 3).join("\n"));
 }
 
+// Variante (<M…>): a barra cobre as linhas do texto, também as vazias, e nunca o cabeçalho.
+{
+  const corpo = Array.from({ length: 80 }, (_, i) => (i === 3 || i === 40 ? "" : `Linha ${i} da variante.`));
+  const tinta = montarTinta(["<T asb>", "<T+1>", "<M| >", ...corpo, "<M>"], opcoes);
+  const linhas = linhasDe(tinta);
+  const cabecalhos = linhas.filter((linha) => linha.tipo === "cabecalho");
+  if (cabecalhos.length < 2 || cabecalhos.some((linha) => linha.texto.includes("|"))) falha("variante no cabeçalho", cabecalhos.map((linha) => linha.texto));
+  const brancas = linhas.filter((linha) => linha.tipo === "branco" && linha.origem != null && linha.origem > 2);
+  if (!brancas.length || brancas.some((linha) => linha.texto !== "|")) falha("variante na linha vazia", brancas.map((linha) => linha.texto));
+}
+
+// Lista de símbolos: quadrado vazado e as duas formas de parênteses e colchetes; "#k" é a
+// cerquilha (só "#" na tinta).
+{
+  const tinta = montarTinta(semTitulo(["_y  quadrado", " ê ã ou ê' ýã  abre e fecha", "  parênteses", " á ú ou á' ýú  abre e fecha", "  colchetes", "", "https:`/`/site.net`/doc`/#k`/"]), opcoes);
+  const texto = textoDe(tinta);
+  for (const pedaco of ["□  quadrado", "( ) ou ( )  abre e fecha", "[ ] ou [ ]  abre e fecha", "site.net/doc/#/"]) {
+    if (!texto.includes(pedaco)) falha("lista de símbolos / cerquilha", { pedaco, texto });
+  }
+}
+
+// Caça-palavras: as letras em tinta, uma por cela (mesmo com letra acentuada solta, que antes
+// fazia o trecho sair em celas braille).
+{
+  const grade = ["i g p a r d r o d s i s", "l g n s h e t s t o r t", "n o t í c i a s i i e t", "a f i k o ú r s i l e n"];
+  for (const linhas of [["<F->", ...grade, "<F+>"], ["<*** caça-palavras>", "<F->", ...grade, "<F+>"]]) {
+    const tinta = montarTinta(semTitulo(linhas), opcoes);
+    const desenho = linhasDe(tinta).filter((linha) => linha.mono);
+    igual(desenho.map((linha) => linha.texto).join("\n"), grade.join("\n"), "caça-palavras em tinta");
+  }
+}
+
+// Tabela: a divisória "l::::ÿ::::_" é moldura (├──┼──┤), e não desenho em celas. Marcada com
+// <*** tabela>, vira tabela do Word que o .docx lê de volta igual.
+{
+  const tabela = ["<F->", "!::::::::ÿ::::::::::::ÿ", "l Prós  _  Contras  _", "l::::::::ÿ::::::::::::_", "l        _            _", "h::::::::j::::::::::::j", "<F+>"];
+  const solta = montarTinta(semTitulo(["Texto antes.", "", ...tabela]), opcoes);
+  const desenho = linhasDe(solta).filter((linha) => linha.mono).map((linha) => linha.texto);
+  igual(desenho[2], "├────────┼────────────┤", "divisória da tabela");
+  if (desenho.some((linha) => /[⠀-⣿]/.test(linha))) falha("tabela saiu em celas", desenho);
+  const marcada = montarTinta(semTitulo(["Texto antes.", "", "<*** tabela>", ...tabela, "Texto depois."]), opcoes);
+  const inicio = linhasDe(marcada).find((linha) => linha.tabela);
+  if (!inicio) falha("tabela marcada sem tabela do Word", linhasDe(marcada).map((linha) => linha.texto));
+  igual(JSON.stringify(inicio.tabela.linhas.map((linha) => linha.celulas)), JSON.stringify([[["", "Prós", ""], ["", "Contras", ""]], [["", ""], ["", ""]]]), "células da tabela");
+  const bytes = gerarDocx(marcada);
+  if (!conferirDocx(bytes, marcada).ok) falha("tabela: conferência do docx", conferirDocx(bytes, marcada));
+  igual(lerDocx(bytes)[0].filter((texto) => texto.includes("|")).length, 5, "tabela: linhas lidas do docx");
+}
+
 console.log("ok");

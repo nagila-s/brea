@@ -62,8 +62,7 @@ function marcasPorLinha(linhas) {
 // Título e número da página em tinta, na mesma disposição do cabeçalho braille.
 function cabecalhoTinta(pagina, numeracao) {
   const colunas = pagina.colunas;
-  const margem = pagina.margem ? `${pagina.margem} ` : "";
-  const util = Math.max(1, colunas - margem.length);
+  const util = Math.max(1, colunas);
   const numero = pagina.numeroTexto || "";
   const tinta = pagina.paginaTinta ? `  ${pagina.paginaTinta}` : "";
   const livre = Math.max(0, util - numero.length - tinta.length);
@@ -79,7 +78,7 @@ function cabecalhoTinta(pagina, numeracao) {
     const folga = livre - titulo.length;
     corpo = tinta + " ".repeat(folga >> 1) + titulo + " ".repeat(folga - (folga >> 1)) + numero;
   }
-  return (margem + corpo).slice(0, colunas).replace(/ +$/, "");
+  return corpo.slice(0, colunas).replace(/ +$/, "");
 }
 
 // Monta a tinta de uma linha braille a partir das fontes das celas. Um trecho de várias celas

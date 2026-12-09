@@ -1,17 +1,18 @@
 import { tabelas } from "./tabelas.js";
 import { classificar, formatoDoArquivo, preparar, reescreverFormato, resumo } from "./comandos.js?edicao=30";
-import { formatar } from "./pagina.js?edicao=42";
+import { formatar } from "./pagina.js?edicao=43";
 import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=11";
-import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=39";
-import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=22";
-import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=14";
-import { conferirDocx, gerarDocx } from "./docx.js?edicao=19";
+import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=40";
+import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=23";
+import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=15";
+import { conferirDocx, gerarDocx } from "./docx.js?edicao=20";
 import { criarJanela } from "./pareada.js?edicao=44";
 import { linhaDoInicio, numerarPartes, numeroDaParte, ordenarPartes, tituloDaParte, ultimaPagina } from "./partes.js?edicao=1";
 import { forcarQuebras } from "./quebras.js?edicao=1";
 import { acertarSumario, ligarSumario, titulosAncorados } from "./sumario.js?edicao=1";
 import { mencoesDePagina } from "./mencoes.js?edicao=1";
 import { grafias, procurarGrafias } from "./grafias.js?edicao=1";
+import { avisoDeFaltantes, codificarParaBrailleFacil } from "./codificacao.js?edicao=1";
 import {
   aoDigitarMenor,
   aoEnter,
@@ -559,11 +560,15 @@ function salvarTodas() {
   }
   corrigirAntesDeGravar({ todas: true });
   guardarAba();
+  const avisos = [];
   for (const aba of partes.abas) {
     if (!aba.sujo) continue;
-    baixar(aba.nome.endsWith(".txt") ? aba.nome : `${aba.nome}.txt`, aba.texto, "text/plain;charset=utf-8");
+    const { bytes, faltando } = codificarParaBrailleFacil(aba.texto);
+    baixar(aba.nome.endsWith(".txt") ? aba.nome : `${aba.nome}.txt`, bytes, "text/plain;charset=windows-1252");
+    if (faltando.length) avisos.push(`${aba.nome}: ${avisoDeFaltantes(faltando)}`);
     aba.sujo = false;
   }
+  if (avisos.length) avisar("Salvar todas as partes", avisos.join("\n\n"));
   estado.sujo = false;
   desenharAbas();
   desenhar();
@@ -1443,9 +1448,12 @@ function irAoInicio() {
   area.focus({ preventScroll: true });
 }
 
+// O arquivo sai no formato do Braille Fácil (codificacao.js): windows-1252 e CR LF, como os .txt
+// do acervo. Em UTF-8, o Braille Fácil abriria os acentos trocados.
 function salvar() {
   corrigirAntesDeGravar();
-  const blob = new Blob([$("texto").value], { type: "text/plain;charset=utf-8" });
+  const { bytes, faltando } = codificarParaBrailleFacil($("texto").value);
+  const blob = new Blob([bytes], { type: "text/plain;charset=windows-1252" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -1455,6 +1463,7 @@ function salvar() {
   estado.sujo = false;
   desenhar();
   desenharAbas();
+  if (faltando.length) avisar("Salvar", avisoDeFaltantes(faltando));
 }
 
 function novo() {
@@ -1792,10 +1801,21 @@ function alinharLinhas(modo) {
     return recuo >= 10 ? ` ${miolo}` : linha;
   });
   const novo = linhas.join("\n");
-  if (novo === valor.slice(ini, fim)) return;
-  $("texto").focus();
-  trocarNoTexto({ de: ini, ate: fim, texto: novo });
-  $("texto").setSelectionRange(ini, ini + novo.length);
+  // Título que ocupa quase a linha toda: centralizado, sobra no máximo 1 cela de cada lado, e
+  // parece que nada aconteceu. Avisa, para a pessoa dividir o título em duas linhas.
+  const largos = modo === "centro" ? linhas.map((linha) => linha.trim()).filter((miolo) => miolo && !miolo.startsWith("<"))
+    .map((miolo) => ({ miolo, celas: celasDaLinha(miolo).length })).filter(({ celas }) => colunas - celas < 4) : [];
+  if (novo !== valor.slice(ini, fim)) {
+    $("texto").focus();
+    trocarNoTexto({ de: ini, ate: fim, texto: novo });
+    $("texto").setSelectionRange(ini, ini + novo.length);
+  }
+  if (largos.length) {
+    const { miolo, celas } = largos[0];
+    avisar("Centralizar", celas > colunas
+      ? `“${miolo}” tem ${celas} celas e não cabe numa linha de ${colunas}. Divida o título em duas linhas, cada uma com 10 espaços na frente.`
+      : `“${miolo}” ocupa ${celas} das ${colunas} celas da linha: centralizado, fica a ${Math.floor((colunas - celas) / 2)} cela da margem, e mais espaços não mudam nada. Para centralizar de verdade, divida o título em duas linhas, cada uma com 10 espaços na frente.`);
+  }
 }
 
 // Negrito e itálico: o braille tem um grifo só (*) e o grifo duplo ($*). Negrito ou itálico
@@ -1846,16 +1866,27 @@ function aplicarGrifo(tipo) {
   estado.ultimoGrifo = { ini: novoIni, fim: novoIni + miolo.length, negrito, italico, valor: area.value };
 }
 
-function procurar(de, inicio) {
-  const area = $("texto");
-  const texto = area.value;
-  const alvo = de;
-  if (!alvo) return -1;
-  const daqui = texto.indexOf(alvo, inicio);
-  if (daqui >= 0) return daqui;
-  const volta = texto.indexOf(alvo, 0);
-  if (volta >= 0 && volta < inicio) return volta;
-  return -1;
+// Busca sem diferença de maiúsculas e minúsculas (a não ser que a caixa esteja marcada). A
+// maiúscula do braille digitada como sinal também conta: "brasil" acha "Brasil", "BRASIL" e
+// "{brasil".
+function padraoDeBusca(termo, diferenciar = false) {
+  const letras = [...termo];
+  const fonte = letras.map((caractere, i) => {
+    const comeco = /\p{L}/u.test(caractere) && !(i > 0 && /\p{L}/u.test(letras[i - 1]));
+    return (comeco ? "(?:\\{\\{?)?" : "") + caractere.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }).join("");
+  return new RegExp(fonte, diferenciar ? "gu" : "giu");
+}
+
+// O próximo trecho que casa com a busca a partir de `inicio` (dá a volta no texto):
+// { inicio, fim } ou null.
+function procurar(de, inicio, diferenciar = false) {
+  if (!de) return null;
+  const texto = $("texto").value;
+  const padrao = padraoDeBusca(de, diferenciar);
+  padrao.lastIndex = inicio;
+  const achado = padrao.exec(texto) || (padrao.lastIndex = 0, padrao.exec(texto));
+  return achado ? { inicio: achado.index, fim: achado.index + achado[0].length } : null;
 }
 
 function acao(nome) {
@@ -2838,27 +2869,27 @@ $("quadro-ok").addEventListener("click", () => {
 });
 $("tabela-fechar").addEventListener("click", () => $("tabela").close());
 $("busca-proxima").addEventListener("click", () => {
-  const onde = procurar($("busca").value, $("texto").selectionEnd);
-  if (onde < 0) {
+  const onde = procurar($("busca").value, $("texto").selectionEnd, $("busca-caixa").checked);
+  if (!onde) {
     avisar("Localizar", "Busca terminada");
     return;
   }
   $("texto").focus();
-  $("texto").setSelectionRange(onde, onde + $("busca").value.length);
+  $("texto").setSelectionRange(onde.inicio, onde.fim);
 });
 $("troca-uma").addEventListener("click", () => {
-  const de = $("troca-de").value;
-  const onde = procurar(de, $("texto").selectionStart);
-  if (onde < 0) {
+  const onde = procurar($("troca-de").value, $("texto").selectionStart, $("troca-caixa").checked);
+  if (!onde) {
     avisar("Substituir", "Busca terminada");
     return;
   }
-  substituir(onde, onde + de.length, $("troca-para").value);
+  substituir(onde.inicio, onde.fim, $("troca-para").value);
 });
 $("troca-todas").addEventListener("click", () => {
   const de = $("troca-de").value;
   if (!de) return;
-  substituirTextoTodo($("texto").value.split(de).join($("troca-para").value));
+  const para = $("troca-para").value;
+  substituirTextoTodo($("texto").value.replace(padraoDeBusca(de, $("troca-caixa").checked), () => para));
 });
 $("arquivo-config").addEventListener("change", () => {
   const arquivo = $("arquivo-config").files[0];

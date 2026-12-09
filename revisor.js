@@ -11,9 +11,9 @@
 //   aviso  pode estar certo; é para alguém conferir.
 
 import { classificar } from "./comandos.js?edicao=30";
-import { formatar, quebrasRuins } from "./pagina.js?edicao=42";
-import { montarFaixas } from "./faixas.js?edicao=39";
-import { LISTA_DE_SIMBOLOS } from "./tinta.js?edicao=22";
+import { enderecosCortados, formatar, quebrasRuins } from "./pagina.js?edicao=43";
+import { montarFaixas } from "./faixas.js?edicao=40";
+import { LISTA_DE_SIMBOLOS } from "./tinta.js?edicao=23";
 import { tituloDaParte } from "./partes.js?edicao=1";
 import { quebrasGravadas, quebraSobrando } from "./quebras.js?edicao=1";
 import { lerEntradas, titulosAncorados } from "./sumario.js?edicao=1";
@@ -41,6 +41,7 @@ export const REGRAS = {
   "ERRO-20": { gravidade: "erro", titulo: "R$ separado do número", explicacao: "O cifrão fica colado ao número: R$45,00." },
   "ERRO-21": { gravidade: "erro", titulo: "Endereço com barra ou sublinhado sem código", explicacao: "No endereço da internet, a barra é `/ e o sublinhado é {-." },
   "ERRO-22": { gravidade: "erro", titulo: "Chave digitada sem o sinal simples", explicacao: "No texto, { é o sinal de maiúscula e } é o grau. A chave de conjunto se digita `{ … `}: N=`{0, 1, 2`}." },
+  "ERRO-23": { gravidade: "erro", titulo: "Endereço eletrônico separado com hífen", explicacao: "O endereço (site ou e-mail) não coube na linha e a formatação automática o separou com hífen, como se fosse palavra. Quebre o endereço à mão, com ~ no fim da linha, num ponto como / ou . (a linha de baixo começa com dois espaços)." },
   "AVISO-01": { gravidade: "aviso", titulo: "Tipo de imagem com grafia estranha", explicacao: "A descrição começa pelo tipo de imagem (Fotografia, Ilustração, Mapa...). Parece erro de digitação." },
   "AVISO-02": { gravidade: "aviso", titulo: "Nota que não termina em ponto", explicacao: "No acervo, 97% das notas terminam com ponto antes do fecho _`]." },
   "AVISO-03": { gravidade: "aviso", titulo: "Recuo de 3 a 9 espaços", explicacao: "Fora de <F->, o parágrafo tem recuo de 2 espaços; com 3 a 9, o programa reduz para 2. Provavelmente digitação." },
@@ -561,6 +562,13 @@ function revisarPaginas(linhas, faixas, paginacao, apontar, extras = {}) {
 // AVISO-26: cada quebra forçada gravada no texto, para alguém conferir; a que sobrou de uma
 // versão anterior do texto (a palavra já cabe na linha de cima) pede para ser tirada.
 function revisarQuebras(linhas, paginacao, apontar) {
+  for (const cortado of enderecosCortados(paginacao.estrutura || [], linhas)) {
+    const { linha, coluna } = cortado.palavra;
+    const numero = paginacao.estrutura?.[cortado.pagina]?.numeroTexto ?? String(cortado.pagina + 1);
+    apontar("ERRO-23", linha, coluna, coluna + cortado.endereco.length,
+      "Quebre o endereço à mão: ~ no fim da linha, num ponto como / ou ., e a linha de baixo começando com dois espaços.",
+      `“${cortado.endereco}” foi separado com hífen na página braille ${numero}.`);
+  }
   for (const ruim of quebrasRuins(paginacao.estrutura || [])) {
     const { linha, coluna } = ruim.palavra;
     const palavra = (linhas[linha] || "").slice(coluna).match(/^\S+/)?.[0] || "";

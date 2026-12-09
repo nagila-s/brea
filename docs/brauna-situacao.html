@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Braúna: situação atual</title>
+<meta name="claude:search" content="Apresentação do Braúna para a direção: a versão em tinta que ele já gera, as etapas até substituir o editor atual e enviar o livro direto à impressora braille, a retrocompatibilidade com o Braille Fácil e as três camadas de testes. Faixa escura com números em destaque, a tela real do editor e um caminho em três etapas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: apresentação para a direção: o que já resolve, para onde vai, quanto está testado.
+IDEA: a tinta pronta hoje; o editor e a impressora como próximos passos.
+PICTURE: a tela real do Braúna, com tinta e braille lado a lado.
+COLOUR and TYPE: preto, cinza-papel e amarelo do Braúna; Atkinson Hyperlegible.
+LAYOUT: faixa escura com a tese e os números; tinta; caminho em três etapas; editor; testes.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f3ef,#121212);--ink:light-dark(#151515,#ececec);--soft:light-dark(#555,#a8a8a8);
+--papel:light-dark(#e3e3e3,#262626);--borda:light-dark(#c9c9c4,#3a3a3a);
+--escuro:#0d0d0d;--amarelo:#f0b81c;--amarelo-fundo:light-dark(rgba(240,184,28,.22),rgba(240,184,28,.16));--marca-r:light-dark(#dbe8f5,#1f2c3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1040px;margin:0 auto}
+h1,h2,h3{line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:clamp(25px,3vw,32px);margin:0 0 14px}
+h3{font-size:18px;margin:22px 0 6px}
+p,li{max-width:70ch}
+.topo{background:var(--escuro);color:#f4efe6}
+.topo .marca{display:flex;align-items:center;gap:12px;margin-bottom:22px;font-size:20px;font-weight:700}
+.topo .lead{font-size:18px;color:#d9d4c8;margin:14px 0 0}
+.numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:2px;margin-top:30px;background:#2a2a2a;border:2px solid #2a2a2a}
+.numeros div{background:var(--escuro);padding:16px 18px}
+.numeros b{display:block;font-size:clamp(28px,4vw,38px);color:var(--amarelo);line-height:1.1}
+.numeros span{font-size:14px;color:#cfcac0}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);background:#1b1b1b;border-top:1px solid #333}
+nav.scroll a{flex:none;color:#f4efe6;text-decoration:none;font-size:15px;padding:8px 12px;border-radius:3px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:#333;outline:2px solid var(--amarelo)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+figure.tela{margin:6px 0 10px}figure.tela img{display:block;width:100%;height:auto;border:1px solid var(--borda);border-radius:4px}figure.tela figcaption{font-size:14.5px;color:var(--soft);margin-top:8px;max-width:none}
+.etapas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:2px;background:var(--borda);border:2px solid var(--borda);margin:14px 0 8px}
+.etapas>div{background:var(--bg);padding:18px 18px 14px}
+.etapas .quando{font-size:13px;font-weight:700;color:var(--soft)}
+.etapas h3{margin:4px 0 8px;font-size:20px}
+.etapas .pronto{box-shadow:inset 0 5px 0 var(--amarelo)}
+.etapas .selo{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:10px;margin-top:6px}
+.etapas .pronto .selo{background:var(--amarelo);color:#0d0d0d}
+.etapas .curso .selo{border:1px solid var(--soft);color:var(--soft)}
+.etapas ul{margin:0;padding-left:1.1em;font-size:15.5px}
+details{margin:14px 0;border-top:1px solid var(--borda);padding-top:10px}
+summary{cursor:pointer;font-weight:700;padding:6px 0}
+.figura{background:var(--papel);border:1px solid var(--borda);border-radius:4px;overflow:hidden;margin:6px 0 10px}
+.linha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;min-height:38px;border-bottom:1px solid var(--borda)}
+.linha:last-child{border-bottom:0}
+.linha>span{padding:6px 14px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.t{font-family:Consolas,"Courier New",monospace;font-size:15px}
+.b{font-family:"Apple Braille","Segoe UI Symbol","DejaVu Sans",sans-serif;font-size:19px;letter-spacing:1px;border-left:1px solid var(--borda)}
+.cab{color:var(--soft);font-style:italic}
+.rec .t{background:var(--marca-r);box-shadow:inset 4px 0 0 #5b8ec4}
+.real{background:var(--amarelo-fundo)}
+.etq{position:relative;height:0}
+.etq i{position:absolute;right:calc(50% + 10px);top:-9px;font:12px/16px system-ui,sans-serif;font-style:normal;padding:0 6px;border:1px solid var(--borda);background:var(--bg);color:var(--soft);border-radius:3px}
+.legenda{font-size:14.5px;color:var(--soft);margin:0}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px 32px}
+.tres{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.caixa{border-top:3px solid var(--amarelo);padding-top:10px}
+table{border-collapse:collapse;width:100%;margin:10px 0 6px;font-size:15.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--borda);vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:700}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:700;border-bottom:0}
+.alerta{background:var(--amarelo-fundo);border-left:4px solid var(--amarelo);padding:12px 16px;margin:14px 0}
+.alerta p{margin:0}
+.cela{font-family:"Apple Braille","Segoe UI Symbol","DejaVu Sans",sans-serif;font-size:1.15em}
+code{font-family:Consolas,"Courier New",monospace;font-size:.92em;background:var(--papel);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+ul{padding-left:1.2em}li{margin:4px 0}
+.sep{border-top:1px solid var(--borda)}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:600px){
+.linha{grid-template-columns:1fr}.b{border-left:0;border-top:1px dashed var(--borda)}.etq i{right:12px}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--borda)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}.stack td.n{text-align:start}
+}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<header class="topo band">
+<div class="wrap">
+<div class="marca">
+<svg viewBox="200 320 305 320" width="34" height="36" aria-hidden="true"><defs><mask id="v"><path fill="#fff" d="M220 328 H375 C430 328 472 362 472 405 C472 428 464 450 450 465 C478 480 497 510 497 548 C497 597 456 632 395 632 H220 C213 632 208 627 208 620 V340 C208 333 213 328 220 328 Z"/><g fill="#000"><circle cx="340" cy="400" r="15"/><circle cx="294" cy="451" r="15"/><circle cx="340" cy="451" r="15"/><circle cx="386" cy="451" r="15"/><circle cx="250" cy="497" r="15"/><circle cx="296" cy="497" r="15"/><circle cx="384" cy="497" r="15"/><circle cx="428" cy="497" r="15"/><circle cx="296" cy="546" r="15"/><circle cx="384" cy="546" r="15"/><path d="M329 545 a11 11 0 0 1 22 0 V640 H329 Z"/></g></mask></defs><rect x="200" y="320" width="305" height="320" fill="#f0b81c" mask="url(#v)"/></svg>
+Braúna
+</div>
+<h1>Braúna: a versão em tinta já é gerada no próprio editor</h1>
+<p class="lead">O Braúna é o novo editor braille da produção, desenvolvido para ser retrocompatível com o Braille Fácil. A geração da versão em tinta, hoje contratada de um fornecedor externo e paga por página, já está operacional: o documento é produzido a partir do mesmo texto que origina o braille e conferido automaticamente página a página. As próximas etapas preveem a substituição do Braille Fácil na edição e o envio direto à impressora braille.</p>
+<div class="numeros">
+<div><b>&lt; 1 s</b><span>para gerar a versão em tinta de uma parte do livro</span></div>
+<div><b>306</b><span>arquivos do acervo de produção (cerca de 38 livros) testados automaticamente</span></div>
+<div><b>99,98%</b><span>dos números de página idênticos aos do Braille Fácil (16.427 de 16.431)</span></div>
+<div><b>490</b><span>regras de tradução, paginação e tinta verificadas a cada alteração do código</span></div>
+</div>
+</div>
+</header>
+<nav class="scroll" aria-label="Seções">
+<a href="#tinta">Versão em tinta</a><a href="#caminho">Etapas</a><a href="#compat">Retrocompatibilidade</a><a href="#editor">Editor</a><a href="#testes">Testes</a>
+</nav>
+
+<main>
+<section class="band" id="tinta">
+<div class="wrap">
+<h2>A versão em tinta já está operacional</h2>
+<div class="duas">
+<div class="caixa">
+<h3>Situação atual</h3>
+<p>A versão em tinta de cada livro é produzida por um fornecedor externo, com custo por página. A tinta reconstruída a partir do braille está sujeita a erros, pois um mesmo sinal braille corresponde a caracteres diferentes (<span class="cela">⠖</span> representa tanto “!” quanto “+”).</p>
+</div>
+<div class="caixa">
+<h3>Com o Braúna</h3>
+<p>A tinta é gerada no próprio editor a partir do texto original, e não do braille. Cada página e cada linha da tinta correspondem a uma página e a uma linha do livro braille, o que permite acompanhar o volume braille folha a folha. O arquivo é entregue em formato .docx.</p>
+</div>
+</div>
+<h3>Garantias de qualidade</h3>
+<ul>
+<li><b>Conferência automática a cada geração:</b> o documento gerado é relido e comparado com o braille, página a página e linha a linha.</li>
+<li><b>Relatório de pendências:</b> os casos que exigem decisão humana, como símbolos sem equivalente em tinta, são listados com folha, página e linha.</li>
+<li><b>Comparação com material revisado:</b> no <i>Araribá Conecta Arte 6</i>, a tinta gerada para as partes 1 e 2 coincidiu com a versão revisada pela produção em número de páginas e em cabeçalhos; as divergências remanescentes eram erros do próprio arquivo revisado.</li>
+<li><b>Paginação idêntica à do livro braille,</b> conferida em todo o acervo (ver Testes).</li>
+</ul>
+<div class="alerta"><p><b>Condição para substituir o fornecedor:</b> validação com a produção em livros com matemática, tabelas e imagens.</p></div>
+</div>
+</section>
+
+<section class="band sep" id="caminho">
+<div class="wrap">
+<h2>Etapas: da tinta à impressora braille</h2>
+<div class="etapas">
+<div class="pronto">
+<span class="quando">Etapa 1</span>
+<h3>Versão em tinta</h3>
+<ul><li>Gerada no editor, sem fornecedor externo.</li><li>Conferida com o braille a cada geração.</li></ul>
+<span class="selo">operacional</span>
+</div>
+<div class="curso">
+<span class="quando">Etapa 2</span>
+<h3>Editor em substituição ao Braille Fácil</h3>
+<ul><li>Edição com tinta e braille lado a lado.</li><li>Revisão automática, sumário atualizado automaticamente e correção das quebras.</li><li>Leitura dos mesmos arquivos e comandos do Braille Fácil.</li></ul>
+<span class="selo">em desenvolvimento e teste</span>
+</div>
+<div class="curso">
+<span class="quando">Etapa 3</span>
+<h3>Envio direto à impressora braille</h3>
+<ul><li>Geração do arquivo de impressão e envio a partir do Braúna.</li><li>Conclusão da substituição do Braille Fácil.</li></ul>
+<span class="selo">próxima etapa</span>
+</div>
+</div>
+<p class="legenda">Até a conclusão da etapa 3, a impressão permanece no Braille Fácil. Por isso o Braúna preserva a paginação do Braille Fácil: o livro deve sair idêntico nos dois sistemas.</p>
+</div>
+</section>
+
+<section class="band sep" id="compat">
+<div class="wrap">
+<h2>Retrocompatibilidade com o Braille Fácil</h2>
+<p>O Braúna foi construído para conviver com o Braille Fácil durante a transição e para que nenhum livro do acervo precise ser refeito.</p>
+<ul>
+<li><b>Mesmos arquivos e comandos:</b> os arquivos .txt do Braille Fácil são abertos diretamente, com os mesmos comandos de formatação.</li>
+<li><b>Mesma paginação:</b> 99,98% dos números de página do acervo coincidem com os do Braille Fácil; em 253 de 291 arquivos, todas as páginas são idênticas.</li>
+<li><b>Correções compatíveis:</b> quando o Braúna corrige um erro de quebra do Braille Fácil, a correção é gravada no próprio texto, de forma que o Braille Fácil também a reproduza.</li>
+<li><b>Conferência humana em andamento:</b> um segundo lote de amostras está sendo conferido pela equipe (ver Testes).</li>
+</ul>
+</div>
+</section>
+
+<section class="band sep" id="editor">
+<div class="wrap">
+<h2>O editor, em desenvolvimento</h2>
+<figure class="tela">
+<img src="brauna-tela.jpg" width="2400" height="1500" alt="Tela do Braúna com um livro aberto: à esquerda a tinta, à direita o braille, linha a linha, com grifo, quebra de página e um título centralizado nos dois lados.">
+<figcaption>O Braúna com o <i>Araribá Conecta Arte 6</i> aberto: tinta à esquerda e braille à direita, linha a linha, como no papel. Quebras de página, grifos e títulos centralizados aparecem nos dois lados.</figcaption>
+</figure>
+<p>Além de preservar o resultado do Braille Fácil, o editor corrige limitações conhecidas:</p>
+<table class="stack">
+<thead><tr><th>Braille Fácil</th><th>Braúna</th></tr></thead>
+<tbody>
+<tr><td>A quebra de linha e de página do braille não é visível durante a edição.</td><td>Tinta e braille exibidos lado a lado, linha a linha.</td></tr>
+<tr><td>A exclusão acidental de um caractere em um comando pode remover o título de todas as páginas, sem aviso.</td><td>Comandos protegidos contra alteração acidental.</td></tr>
+<tr><td>Letra isolada junto ao hífen e hífen na última linha da página exigem correção manual.</td><td>Correção automática: 422 casos no acervo, sem alteração no restante do livro.</td></tr>
+<tr><td>Números de página do sumário digitados manualmente.</td><td>Sumário atualizado automaticamente; 31 números incorretos identificados em livros já produzidos.</td></tr>
+<tr><td>Revisão manual.</td><td>Revisor automático com regras derivadas de erros reais do acervo; revisão do acervo completo em cerca de 2 minutos.</td></tr>
+<tr><td>Programa Windows instalado em cada computador.</td><td>Arquivo único, executado no navegador.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="band sep" id="testes">
+<div class="wrap">
+<h2>Testes</h2>
+<p>O Braúna é verificado em três camadas complementares.</p>
+<div class="duas tres">
+<div class="caixa">
+<h3>1. Acervo completo: 306 arquivos</h3>
+<p>Todos os arquivos do acervo de produção (cerca de 38 livros) são processados automaticamente e comparados com o resultado do Braille Fácil. Esta camada demonstra a equivalência em livros reais.</p>
+</div>
+<div class="caixa">
+<h3>2. Regras: 490 verificações</h3>
+<p>Casos com resposta conhecida para cada regra de tradução, paginação, tinta e edição, executados a cada alteração do código. Detectam regressões antes que cheguem aos livros.</p>
+</div>
+<div class="caixa">
+<h3>3. Conferência humana: segundo lote</h3>
+<p>Um segundo lote de amostras está sendo conferido pela equipe, com dois objetivos: garantir a retrocompatibilidade com o Braille Fácil e verificar que os erros do Braille Fácil foram corrigidos.</p>
+</div>
+</div>
+<h3>Resultados no acervo</h3>
+<table class="stack">
+<thead><tr><th>Verificação</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td>Números de página idênticos aos do Braille Fácil</td><td>16.427 de 16.431 (99,98%)</td></tr>
+<tr><td>Arquivos com todas as páginas idênticas</td><td>253 de 291 (87%). Nos demais 38, as diferenças são pontuais: 20 deles têm uma única ocorrência.</td></tr>
+<tr><td>Quebras corrigidas automaticamente</td><td>422, sem alteração no restante do livro; 19 encaminhadas para ajuste manual</td></tr>
+<tr><td>Sumários vinculados aos títulos</td><td>82% das entradas; 31 números de página corrigidos</td></tr>
+</tbody>
+</table>
+<details>
+<summary>Detalhamento das 490 verificações</summary>
+<table class="stack">
+<thead><tr><th>Área</th><th>O que verifica</th><th class="n">Verificações</th></tr></thead>
+<tbody>
+<tr><td>Tinta</td><td>Códigos para tinta, grifo, desenhos, pareamento com o braille, largura das linhas, .docx</td><td class="n">83</td></tr>
+<tr><td>Revisor</td><td>O que cada regra aponta e o que não pode apontar</td><td class="n">59</td></tr>
+<tr><td>Edição</td><td>Cursor, teclado, seleção, proteção dos comandos, centralização</td><td class="n">64</td></tr>
+<tr><td>Paginação</td><td>Parágrafos, recuo, sílabas, cabeçalho, numeração, interponto, partes, memória</td><td class="n">83</td></tr>
+<tr><td>Tradução</td><td>Caracteres, sinais e regras de contexto, braille unificado e antigo</td><td class="n">84</td></tr>
+<tr><td>Quebras e Finalizar</td><td>Quebras forçadas; gravar e remover quebras sem mudar o braille</td><td class="n">43</td></tr>
+<tr><td>Comandos, sumário, faixas, menções, grafias</td><td>Reconhecimento dos comandos, âncoras do sumário, tinta e braille pareados, menções de página, consulta às grafias</td><td class="n">74</td></tr>
+</tbody>
+<tfoot><tr><td>Total</td><td></td><td class="n">490</td></tr></tfoot>
+</table>
+</details>
+</div>
+</section>
+</main>
+
+<footer class="band sep"><div class="wrap">Dados de 7 de dezembro de 2026.</div></footer>
+</body>
+</html>

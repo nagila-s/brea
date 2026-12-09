@@ -244,6 +244,7 @@
   <dialog id="localizar">
     <h2>Localizar</h2>
     <input id="busca" type="search" aria-label="Texto a localizar">
+    <label class="caixa-busca"><input id="busca-caixa" type="checkbox"> Diferenciar maiúsculas e minúsculas</label>
     <div class="acoes-dialogo">
       <button type="button" id="busca-proxima">Próxima</button>
       <button type="button" id="localizar-fechar">Fechar</button>
@@ -254,6 +255,7 @@
     <h2>Substituir</h2>
     <label>Localizar <input id="troca-de" type="search"></label>
     <label>Substituir por <input id="troca-para" type="text"></label>
+    <label class="caixa-busca"><input id="troca-caixa" type="checkbox"> Diferenciar maiúsculas e minúsculas</label>
     <div class="acoes-dialogo">
       <button type="button" id="troca-uma">Substituir</button>
       <button type="button" id="troca-todas">Substituir todas</button>
@@ -361,6 +363,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?edicao=93"></script>
+  <script type="module" src="app.js?edicao=96"></script>
 </body>
 </html>

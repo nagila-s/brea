@@ -16,6 +16,12 @@ function confere(nome, linhas, esperadas, proibidas = [], extras = {}) {
 }
 
 // Erros
+// Endereço comprido demais para a linha: a formatação o separa com hífen (ERRO-23); quebrado à
+// mão com ~, não. A marca de adaptação (<*** tabela>) é comentário, não erro.
+confere("endereço cortado", ["Disponível em: https:`/`/tinyurl.com`/abcdefghijklmnopqrstuvwxyzabcdefgh. Acesso em: 4 abr."], ["ERRO-23"]);
+confere("endereço quebrado à mão", ["Disponível em: https:`/`/tinyurl.com`/~", "  abcdefghijklmnopqrstuvwxyz. Acesso em: 4 abr."], [], ["ERRO-23"]);
+confere("marca de tabela", ["<*** tabela>", "<F->", "!::::ÿ:::ÿ", "l a  _ b _", "h::::j:::j", "<F+>"], [], ["ERRO-01", "ERRO-18"]);
+
 confere("comando com texto", ["<R+> Tipos de relâmpago", "Texto."], ["ERRO-01"]);
 confere("comando digitado errado", ["<R++>", "Texto.", "<r_>", "Mais."], ["ERRO-01"]);
 confere("comando bom", ["<R+>", " Legenda.", "<R->"], [], ["ERRO-01", "ERRO-18"]);
