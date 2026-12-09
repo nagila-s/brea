@@ -464,9 +464,10 @@ function celasDoNumero(pagina, numero, opcoes, cache) {
   return celasDe(String(numero), opcoes, cache);
 }
 
+// O cabeçalho não leva a barra da variante (<M…>): ela cobre só as linhas do texto. Nenhuma
+// tinta do BF no acervo tem cabeçalho com a margem.
 function cabecalho(pagina, numero, opcoes, cache) {
-  const margem = margemDe(pagina.margem, opcoes, cache);
-  const util = Math.max(1, pagina.colunas - margem.length);
+  const util = Math.max(1, pagina.colunas);
   const tintaCelas = celasDaTinta(pagina, opcoes, cache);
   const numeroCelas = celasDoNumero(pagina, numero, opcoes, cache);
   const modo = Number(opcoes.numeracao) || 0;
@@ -487,7 +488,7 @@ function cabecalho(pagina, numero, opcoes, cache) {
     const esquerda = folga >> 1;
     corpo = [...tintaCelas, ...repetir(esquerda), ...titulo, ...repetir(folga - esquerda), ...numeroCelas];
   }
-  return [...margem, ...corpo].slice(0, pagina.colunas);
+  return corpo.slice(0, pagina.colunas);
 }
 
 // A tradução de um trecho só depende do texto e das opções de tradução. O cache sobrevive entre
@@ -641,6 +642,30 @@ function quebrasRuins(estrutura) {
     ruins.push({ regra, pagina, palavra: { linha: primeira.linha, coluna }, linhaBraille: item.origem });
   });
   return ruins;
+}
+
+// Endereços (site, e-mail) que a formatação automática cortou com hífen no fim da linha. Endereço
+// não se separa com hífen: quem transcreve quebra à mão, com ~ no fim da linha. Cada um traz a
+// página (índice) e onde o endereço começa no texto.
+const ENDERECO = /:\/\/|www\.|`\/|@|\.(?:com|br|org|gov|net|edu|leg)\b/i;
+function enderecosCortados(estrutura, linhas) {
+  const cortados = [];
+  estrutura.forEach((pagina, numeroDaPagina) => {
+    for (const item of pagina.corpo) {
+      if (item.tipo !== "celas" || !item.celas.at(-1)?.cortada) continue;
+      const celas = item.celas;
+      let inicio = celas.length - 2;
+      while (inicio >= 0 && byteTexto(celas[inicio]) !== 0x20) inicio -= 1;
+      const primeira = celas.slice(inicio + 1, -1).find((cela) => cela.fonte)?.fonte;
+      if (!primeira) continue;
+      const texto = linhas[primeira.linha] || "";
+      let coluna = primeira.de;
+      while (coluna > 0 && !/\s/.test(texto[coluna - 1])) coluna -= 1;
+      const endereco = texto.slice(coluna).match(/^\S+/)?.[0] || "";
+      if (ENDERECO.test(endereco)) cortados.push({ pagina: numeroDaPagina, palavra: { linha: primeira.linha, coluna }, endereco });
+    }
+  });
+  return cortados;
 }
 
 function formatar(linhas, opcoes, tinta, { semVista = false } = {}) {
@@ -857,4 +882,4 @@ function formatar(linhas, opcoes, tinta, { semVista = false } = {}) {
   };
 }
 
-export { esquecerParagrafos, formatar, paraRomano, quebrasRuins };
+export { enderecosCortados, esquecerParagrafos, formatar, paraRomano, quebrasRuins };

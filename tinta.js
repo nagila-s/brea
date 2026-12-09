@@ -12,8 +12,8 @@
 // o símbolo de tinta pela tabela CODIGOS. O que não dá para decidir com segurança vai para o
 // relatório, com página e linha.
 
-import { formatar } from "./pagina.js?edicao=42";
-import { montarFaixas, marcasPorLinha } from "./faixas.js?edicao=39";
+import { formatar } from "./pagina.js?edicao=43";
+import { montarFaixas, marcasPorLinha } from "./faixas.js?edicao=40";
 import { LARGURAS } from "./verdana.js?edicao=1";
 import { unicodeDaCela } from "./motor.js?edicao=28";
 
@@ -90,6 +90,8 @@ export const CODIGOS = [
   { nome: "abre aspas simples", padrao: /(?<=^|[\s(\[—“"‘])ý["“”]/y, tinta: "‘" },
   { nome: "fecha aspas simples", padrao: /ý["“”]/y, tinta: "’" },
   // "_y9:", "_y12:"... não é o quadrado: fica como está, como sempre ficou na tinta.
+  // "#k" é a cerquilha (hashtag) do braille; na tinta, só "#" ("Apresentacao/#k/" → "/#/").
+  { nome: "cerquilha", padrao: /#k/y, tinta: "#" },
   { nome: "quadrado com número", padrao: /_y(?=\d)/y, tinta: "_y" },
   { nome: "quadrado", padrao: /_y/y, tinta: "□" },
   // "wr" usado pela forma: as duas celas (⠺⠗) são um bloco cheio, que cada livro usa com um
@@ -209,9 +211,10 @@ export const LISTA_DE_SIMBOLOS = [
   ["é-", "hífen", "-"],
   ["é--", "travessão", "—"],
   ["õo", "círculo", "•"],
-  ["_y", "quadrado", "■"],
-  ["ê ã ou ê' ýã", "abre e fecha", "( )"],
-  ["á ú ou á' ýú", "abre e fecha", "[ ]"],
+  ["_y", "quadrado", "□"],
+  // As duas formas do braille, como na linha da lista ("( ) ou ( )").
+  ["ê ã ou ê' ýã", "abre e fecha", "( ) ou ( )"],
+  ["á ú ou á' ýú", "abre e fecha", "[ ] ou [ ]"],
   ["~l _,", "abre e fecha chaves", "{ }"],
   ["éý,", "tal que", "/"],
   ['é"', "abre e fecha aspas", "“ ”"],
@@ -742,7 +745,9 @@ function diagramar(partes, faixa, colunas) {
 //        maiúscula, número, grau), que saem em tinta, cada caractere na largura de uma cela.
 //        Linha com palavra (legenda dentro do <F->) continua texto comum.
 
-const HASTES = { "!": [false, true], "ÿ": [false, true], h: [true, false], j: [true, false], r: [true, true], w: [true, true] };
+// Na linha de moldura, "l" e "_" nas pontas ("l::::ÿ::::_", a linha que divide a tabela) são
+// os lados da caixa: ├ e ┤.
+const HASTES = { "!": [false, true], "ÿ": [false, true], h: [true, false], j: [true, false], r: [true, true], w: [true, true], l: [true, true], _: [true, true] };
 const CAIXA = {
   "0101": "┌", "1001": "┐", "0110": "└", "1010": "┘", "0111": "├", "1011": "┤",
   "1101": "┬", "1110": "┴", "1111": "┼", "0011": "│", "0010": "│", "0001": "│",
@@ -751,15 +756,25 @@ const CAIXA = {
 // Linha só de moldura: ":" com cantos e junções, podendo ter várias caixas lado a lado.
 function ehLinhaDeMoldura(texto) {
   const limpo = texto.trim();
-  return /^[!ÿhjrw: ]+$/.test(limpo) && /[!ÿhjrw]/.test(limpo) && (limpo.match(/:/g) || []).length >= 2;
+  if ((limpo.match(/:/g) || []).length < 2) return false;
+  if (/^[!ÿhjrw: ]+$/.test(limpo) && /[!ÿhjrw]/.test(limpo)) return true;
+  return /^[!ÿhjrwl_: ]+$/.test(limpo) && limpo.split(/\s+/).every(pedacoDeMoldura);
+}
+
+// Pedaço de moldura: ":" com cantos e junções ("!::::ÿ", "h::j"), ou a divisória "l::::_" /
+// "l::ÿ::_" com os lados da caixa nas pontas. "_::_" sozinho é a chave da reta, não moldura.
+function pedacoDeMoldura(pedaco) {
+  if ((pedaco.match(/:/g) || []).length < 2) return false;
+  if (/^l[!ÿhjrw:]*_$/.test(pedaco)) return true;
+  return /^[!ÿhjrw:]+$/.test(pedaco) && /[!ÿhjrw]/.test(pedaco);
 }
 
 // Colunas do texto que são moldura: um pedaço entre espaços só de ":" e cantos, com dois ":"
 // ou mais e algum canto. Serve também à caixa dentro de caixa ("l !:::ÿ !:::ÿ _").
 function colunasDeMoldura(texto) {
   const colunas = new Set();
-  for (const achado of texto.matchAll(/(?<=^|\s)[!ÿhjrw:]+(?=\s|$)/g)) {
-    if (!/[!ÿhjrw]/.test(achado[0]) || (achado[0].match(/:/g) || []).length < 2) continue;
+  for (const achado of texto.matchAll(/(?<=^|\s)[!ÿhjrwl_:]+(?=\s|$)/g)) {
+    if (!pedacoDeMoldura(achado[0])) continue;
     for (let c = achado.index; c < achado.index + achado[0].length; c += 1) colunas.add(c);
   }
   return colunas;
@@ -923,6 +938,104 @@ function temPalavra(texto) {
   });
 }
 
+// Na divisória com os lados nas pontas ("l::::ÿ::::_", a linha que separa as linhas da tabela),
+// cada junção ganha a ligação com a vertical (│ ou junção) que encosta nela por cima ou por
+// baixo: o "ÿ" do meio vira ┼, e não ┬. Só acrescenta ligação, nunca tira; as outras linhas do
+// desenho ficam como estão.
+const LIGA = { aDireita: "─┌└├┬┴┼", aEsquerda: "─┐┘┤┬┴┼", paraBaixo: "│┌┐├┤┬┼", paraCima: "│└┘├┤┴┼" };
+const LADOS_DA_CAIXA = new Map(Object.entries(CAIXA).map(([chave, caractere]) => [caractere, [...chave].map((v) => v === "1")]));
+function acertarJuncoes(textos, divisorias) {
+  const grade = textos.map((texto) => [...texto]);
+  const em = (linha, coluna) => grade[linha]?.[coluna] || " ";
+  return grade.map((letras, i) => (!divisorias[i] ? textos[i] : letras.map((caractere, k) => {
+    if (!"┌┬┐├┼┤└┴┘".includes(caractere)) return caractere;
+    const tinha = LADOS_DA_CAIXA.get(caractere);
+    const lados = [
+      tinha[0] || LIGA.aDireita.includes(em(i, k - 1)), tinha[1] || LIGA.aEsquerda.includes(em(i, k + 1)),
+      tinha[2] || LIGA.paraBaixo.includes(em(i - 1, k)), tinha[3] || LIGA.paraCima.includes(em(i + 1, k)),
+    ];
+    return CAIXA[lados.map((v) => (v ? 1 : 0)).join("")] || caractere;
+  }).join("")));
+}
+
+// Adaptação marcada pelo editor antes do <F->: <*** tabela>, <*** cruzadinha>,
+// <*** caca-palavras> (com ou sem cedilha). Vale para o trecho <F-> logo abaixo.
+const ADAPTACAO = /^<\*{3}\s*(tabela|cruzadinha|cruzadina|cruzada|ca[çc]a[- ]?palavras?)/i;
+function adaptacaoDoTrecho(linhas, inicio, primeira) {
+  for (let numero = primeira - 1; numero >= 0 && numero >= inicio - 6; numero -= 1) {
+    const texto = (linhas[numero] || "").trim();
+    if (!texto) continue;
+    const achado = texto.match(ADAPTACAO);
+    if (achado) {
+      const tipo = achado[1].toLowerCase();
+      return tipo.startsWith("cruz") ? "cruzadinha" : tipo.startsWith("ca") ? "caca-palavras" : "tabela";
+    }
+    if (texto.startsWith("<")) continue;
+    if (numero < inicio) return null;
+  }
+  return null;
+}
+
+// Caça-palavras sem marca: quatro linhas ou mais, cada uma só de letras soltas separadas por
+// espaço ("n m f e r s o o e t s i").
+function pareceCacaPalavras(fontes) {
+  const cheias = fontes.filter((fonte) => fonte.trim());
+  return cheias.length >= 4 && cheias.every((fonte) => /^\s*\p{L}(?: \p{L}){5,}\s*$/u.test(fonte));
+}
+
+// A tabela marcada com <*** tabela>, para o Word montar uma tabela de verdade. As colunas são as
+// verticais (│) das linhas de conteúdo; cada linha da tabela vai até a divisória de baixo, e cada
+// célula leva um parágrafo por linha braille (as linhas de moldura ficam vazias), para a tabela
+// ocupar no papel as mesmas linhas que no braille. Sem colunas, ou com texto fora delas, null.
+function montarTabela(textos, moldura) {
+  const bordas = new Set();
+  textos.forEach((texto, i) => {
+    if (!moldura[i]) [...texto].forEach((caractere, k) => { if (caractere === "│") bordas.add(k); });
+  });
+  const colunas = [...bordas].sort((a, b) => a - b);
+  if (colunas.length < 2) return null;
+  const celulasDa = (texto) => colunas.slice(0, -1).map((coluna, c) => [...texto].slice(coluna + 1, colunas[c + 1]).join("").trim());
+  for (const [i, texto] of textos.entries()) {
+    if (moldura[i]) continue;
+    const letras = [...texto];
+    if (letras.slice(0, colunas[0]).join("").trim() || letras.slice(colunas.at(-1) + 1).join("").trim()) return null;
+  }
+  const faixas = [];
+  let atual = { inicio: 0, conteudo: false };
+  textos.forEach((texto, i) => {
+    if (moldura[i] && atual.conteudo) {
+      faixas.push({ inicio: atual.inicio, fim: i });
+      atual = { inicio: i + 1, conteudo: false };
+    } else if (!moldura[i]) atual.conteudo = true;
+  });
+  if (atual.inicio < textos.length) {
+    if (faixas.length && !atual.conteudo) faixas.at(-1).fim = textos.length - 1;
+    else faixas.push({ inicio: atual.inicio, fim: textos.length - 1 });
+  }
+  if (!faixas.length) return null;
+  return {
+    colunas,
+    linhas: faixas.map(({ inicio, fim }) => {
+      const celulas = colunas.slice(1).map(() => []);
+      for (let i = inicio; i <= fim; i += 1) {
+        const daLinha = moldura[i] ? celulas.map(() => "") : celulasDa(textos[i]);
+        daLinha.forEach((texto, c) => celulas[c].push(texto));
+      }
+      return { linhasBraille: fim - inicio + 1, celulas };
+    }),
+  };
+}
+
+// Texto de cada linha braille da tabela no .docx: as células daquela linha, separadas por " | "
+// (é o que docx.js lê de volta para conferir).
+export function textosDaTabela(tabela) {
+  const textos = [];
+  for (const linha of tabela.linhas) {
+    for (let j = 0; j < linha.linhasBraille; j += 1) textos.push(linha.celulas.map((celula) => celula[j] || "").join(" | "));
+  }
+  return textos;
+}
+
 // Faixa → { modo, grupo, texto, unidades? } para as faixas dos desenhos.
 function desenhosDasFaixas(faixas, linhas, fixas, marcado) {
   const resultado = new Map();
@@ -947,7 +1060,17 @@ function desenhosDasFaixas(faixas, linhas, fixas, marcado) {
     const fonteDe = (faixa) => linhas[faixa.linha] || "";
     // A lista de símbolos (com o desenho das setas) já tem tratamento próprio.
     if (grupo.some((faixa) => marcado.lista.has(faixa.linha) || marcado.lista.has(faixa.linha - 1) || marcado.lista.has(faixa.linha + 1))) continue;
-    const livre = grupo.some((faixa) => {
+    const adaptacao = adaptacaoDoTrecho(linhas, id, Math.min(...grupo.map((faixa) => faixa.linha)));
+    // Caça-palavras: as letras em tinta, cada uma na sua cela (fonte monoespaçada).
+    if (adaptacao === "caca-palavras" || (!adaptacao && pareceCacaPalavras(grupo.map(fonteDe)))) {
+      for (const faixa of grupo) {
+        const texto = unidadesDaFaixa(faixa, linhas, marcado).map((unidade) => unidade.c).join("").trimEnd();
+        resultado.set(faixa, { modo: "grade", grupo: `desenho ${id}`, texto });
+      }
+      continue;
+    }
+    // Cruzadinha: sempre em celas braille (só os números e maiúsculas saem em tinta).
+    const livre = adaptacao === "cruzadinha" || grupo.some((faixa) => {
       const fonte = fonteDe(faixa);
       const resto = semMoldura(fonte);
       return !temPalavra(resto) && CODIGO_DE_DESENHO.test(resto);
@@ -1005,10 +1128,16 @@ function desenhosDasFaixas(faixas, linhas, fixas, marcado) {
         }
       }
     }
-    grupo.forEach((faixa, indice) => {
+    const divisorias = grupo.map((faixa, indice) => moldura[indice] && /(?:^|\s)l[!ÿhjrw:]*_(?=\s|$)/.test(fonteDe(faixa)));
+    const textos = acertarJuncoes(grupo.map((faixa, indice) => {
       const fonte = fonteDe(faixa);
-      const texto = moldura[indice] ? linhaDeMoldura(fonte) : linhaDeConteudo(faixa, linhas, marcado, verticais[indice], quadros[indice]);
-      resultado.set(faixa, { modo: "grade", grupo: `desenho ${id}`, texto });
+      return moldura[indice] ? linhaDeMoldura(fonte) : linhaDeConteudo(faixa, linhas, marcado, verticais[indice], quadros[indice]);
+    }), divisorias);
+    const tabela = adaptacao === "tabela" ? montarTabela(textos, moldura) : null;
+    grupo.forEach((faixa, indice) => {
+      const desenho = { modo: "grade", grupo: `desenho ${id}`, texto: textos[indice] };
+      if (tabela) desenho.tabela = { modelo: tabela, indice, total: grupo.length };
+      resultado.set(faixa, desenho);
     });
   }
   return resultado;
@@ -1066,7 +1195,9 @@ export function montarTinta(linhas, opcoes, formatoTinta = {}) {
     } else if (faixa.tipo === "cabecalho") {
       partes = faixa.tinta ? [{ texto: converterAvulso(faixa.tinta).trim(), estilo: 0 }] : [];
     } else {
-      partes = [];
+      // Linha em branco dentro da variante (<M…>): a barra continua, como no braille.
+      const margem = (faixa.braille || []).map((cela) => cela.origem || " ").join("").trimEnd();
+      partes = margem ? [{ texto: converterAvulso(margem), estilo: 0 }] : [];
     }
     let alinhar = faixa.tipo === "cabecalho" ? "centro" : null;
     const desenho = desenhos.get(faixa);
@@ -1083,6 +1214,7 @@ export function montarTinta(linhas, opcoes, formatoTinta = {}) {
       linha.unidades = desenho.unidades;
     }
     if (desenho) linha.grupoDesenho = desenho.grupo;
+    if (desenho?.tabela) linha.parteDaTabela = desenho.tabela;
     paginaAtual.linhas.push(linha);
 
     const onde = { pagina: paginaAtual.numero, folha: paginaAtual.indice + 1, linha: numeroNaPagina };
@@ -1126,6 +1258,38 @@ export function montarTinta(linhas, opcoes, formatoTinta = {}) {
       avisos.push({ pagina: grupo.pagina, folha: grupo.folha, linha: grupo.linha, gravidade: "aviso", tipo: "largura", texto: `desenho largo demais: saiu em ${tamanho} pt para caber na margem` });
     }
   }
+
+  // Tabela marcada (<*** tabela>): vira tabela do Word quando está inteira numa página e não
+  // abre a página (a quebra de página fica num parágrafo). Senão continua a grade em Consolas.
+  paginas.forEach((pagina, indicePagina) => {
+    pagina.linhas.forEach((linha, numero) => {
+      const parte = linha.parteDaTabela;
+      if (!parte || parte.indice !== 0) return;
+      const seguintes = pagina.linhas.slice(numero, numero + parte.total);
+      const inteira = seguintes.length === parte.total && seguintes.every((outra, i) => outra.parteDaTabela?.modelo === parte.modelo && outra.parteDaTabela.indice === i);
+      const ultima = indicePagina === paginas.length - 1 && numero + parte.total === pagina.linhas.length;
+      if (!inteira || numero === 0 || ultima) {
+        avisos.push({ pagina: pagina.numero, folha: indicePagina + 1, linha: numero + 1, gravidade: "aviso", tipo: "tabela", texto: "tabela marcada que não coube inteira na página: saiu desenhada com traços, não como tabela do Word" });
+        return;
+      }
+      const textos = textosDaTabela(parte.modelo);
+      const colunasDaPagina = paginacao.estrutura?.[pagina.indice]?.colunas || 34;
+      const larguraCela = util / colunasDaPagina;
+      const larguras = parte.modelo.colunas.slice(1).map((coluna, c) => (coluna - parte.modelo.colunas[c]) * larguraCela);
+      // Fonte da tabela: o tamanho normal, menor só se algum texto não couber na célula.
+      let tamanho = formato.tamanho;
+      for (const linhaDaTabela of parte.modelo.linhas) {
+        linhaDaTabela.celulas.forEach((celula, c) => {
+          for (const texto of celula) if (texto) tamanho = Math.min(tamanho, ajustarLargura([{ texto, estilo: 0 }], formato, larguras[c] - 6).tamanho);
+        });
+      }
+      linha.tabela = { ...parte.modelo, larguras, recuo: parte.modelo.colunas[0] * larguraCela, tamanho };
+      seguintes.forEach((outra, i) => {
+        outra.naTabela = true;
+        outra.textoNoArquivo = textos[i];
+      });
+    });
+  });
 
   // Os avisos do texto ganham página e linha braille.
   for (const aviso of marcado.avisos) {

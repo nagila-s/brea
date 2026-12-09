@@ -3,7 +3,7 @@
 // entrelinha fixos no próprio arquivo. Também lê de volta o .docx que gravou, para conferir
 // que cada página e cada linha do arquivo batem com o braille.
 
-import { ESTILO, LARGURA_CELA, LARGURA_CELA_VAZIA, larguraNaVerdana, temNaFonte } from "./tinta.js?edicao=22";
+import { ESTILO, LARGURA_CELA, LARGURA_CELA_VAZIA, larguraNaVerdana, temNaFonte } from "./tinta.js?edicao=23";
 
 const TWIPS_POR_CM = 1440 / 2.54;
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -88,11 +88,37 @@ function paragrafo(linha, novaPagina, formato) {
   return `<w:p>${pPr}${runs.join("")}</w:p>`;
 }
 
+// Tabela marcada com <*** tabela>: tabela do Word com as linhas de tabela. Cada linha da tabela
+// tem a altura exata das linhas braille que ocupa (moldura incluída), e cada célula um parágrafo
+// por linha braille, para a página continuar com as mesmas linhas do braille.
+function tabelaXml(tabela, entrelinha, formato) {
+  const twips = (pontos) => Math.round(pontos * 20);
+  const borda = '<w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="8" w:space="0" w:color="000000"/>'
+    + '<w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:right w:val="single" w:sz="8" w:space="0" w:color="000000"/>'
+    + '<w:insideH w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideV w:val="single" w:sz="8" w:space="0" w:color="000000"/>';
+  const total = tabela.larguras.reduce((soma, largura) => soma + twips(largura), 0);
+  const meio = Math.round(tabela.tamanho * 2);
+  const tamanho = tabela.tamanho !== formato.tamanho ? `<w:rPr><w:sz w:val="${meio}"/><w:szCs w:val="${meio}"/></w:rPr>` : "";
+  const linhas = tabela.linhas.map((linha) => {
+    const celulas = linha.celulas.map((celula, c) => {
+      const paragrafos = celula.map((texto) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>${tamanho}</w:pPr>${texto ? `<w:r>${tamanho}<w:t xml:space="preserve">${xml(texto)}</w:t></w:r>` : ""}</w:p>`);
+      return `<w:tc><w:tcPr><w:tcW w:w="${twips(tabela.larguras[c])}" w:type="dxa"/></w:tcPr>${paragrafos.join("")}</w:tc>`;
+    });
+    return `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${twips(linha.linhasBraille * entrelinha)}" w:hRule="exact"/></w:trPr>${celulas.join("")}</w:tr>`;
+  });
+  return `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:tblInd w:w="${twips(tabela.recuo)}" w:type="dxa"/><w:tblBorders>${borda}</w:tblBorders>`
+    + '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+    + `<w:tblGrid>${tabela.larguras.map((largura) => `<w:gridCol w:w="${twips(largura)}"/>`).join("")}</w:tblGrid>${linhas.join("")}</w:tbl>`;
+}
+
 function documentoXml(tinta) {
   const { formato } = tinta;
   const corpo = [];
   tinta.paginas.forEach((pagina, indice) => {
-    pagina.linhas.forEach((linha, numero) => corpo.push(paragrafo(linha, indice > 0 && numero === 0, formato)));
+    pagina.linhas.forEach((linha, numero) => {
+      if (linha.tabela) corpo.push(tabelaXml(linha.tabela, tinta.entrelinha, formato));
+      else if (!linha.naTabela) corpo.push(paragrafo(linha, indice > 0 && numero === 0, formato));
+    });
   });
   const twips = (cm) => Math.round(cm * TWIPS_POR_CM);
   const secao = `<w:sectPr><w:pgSz w:w="${twips(formato.larguraCm)}" w:h="${twips(formato.alturaCm)}"/>`
@@ -252,11 +278,21 @@ export function gerarDocx(tinta) {
 export function lerDocx(bytes) {
   const documento = lerDoZip(bytes, "word/document.xml");
   const desfazer = (texto) => texto.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+  const textoDo = (conteudo) => [...conteudo.matchAll(/<w:t[^>]*>(.*?)<\/w:t>/gs)].map((achado) => desfazer(achado[1])).join("");
   const paginas = [];
-  for (const [, conteudo] of documento.matchAll(/<w:p>(.*?)<\/w:p>/gs)) {
+  for (const [bloco, conteudo] of documento.matchAll(/<w:tbl>.*?<\/w:tbl>|<w:p>(.*?)<\/w:p>/gs)) {
+    if (bloco.startsWith("<w:tbl>")) {
+      // Tabela: uma linha por parágrafo das células, as células separadas por " | ".
+      if (!paginas.length) paginas.push([]);
+      for (const [, linha] of bloco.matchAll(/<w:tr>(.*?)<\/w:tr>/gs)) {
+        const celulas = [...linha.matchAll(/<w:tc>(.*?)<\/w:tc>/gs)].map(([, celula]) => [...celula.matchAll(/<w:p>(.*?)<\/w:p>/gs)].map(([, p]) => textoDo(p)));
+        const altura = Math.max(...celulas.map((celula) => celula.length));
+        for (let j = 0; j < altura; j += 1) paginas[paginas.length - 1].push(celulas.map((celula) => celula[j] || "").join(" | "));
+      }
+      continue;
+    }
     if (!paginas.length || conteudo.includes("<w:pageBreakBefore/>")) paginas.push([]);
-    const texto = [...conteudo.matchAll(/<w:t[^>]*>(.*?)<\/w:t>/gs)].map((achado) => desfazer(achado[1])).join("");
-    paginas[paginas.length - 1].push(texto);
+    paginas[paginas.length - 1].push(textoDo(conteudo));
   }
   return paginas;
 }
@@ -279,8 +315,9 @@ export function conferirDocx(bytes, tinta) {
       return { ok: false, motivo: `folha ${indice + 1}: ${lidas.length} linhas no arquivo e ${esperadas.length} no braille` };
     }
     for (let numero = 0; numero < lidas.length; numero += 1) {
-      if (lidas[numero] !== esperadas[numero].texto) {
-        return { ok: false, motivo: `folha ${indice + 1}, linha ${numero + 1}: “${lidas[numero]}” no arquivo, “${esperadas[numero].texto}” esperado` };
+      const esperado = esperadas[numero].textoNoArquivo ?? esperadas[numero].texto;
+      if (lidas[numero] !== esperado) {
+        return { ok: false, motivo: `folha ${indice + 1}, linha ${numero + 1}: “${lidas[numero]}” no arquivo, “${esperado}” esperado` };
       }
     }
   }
