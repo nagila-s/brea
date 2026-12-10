@@ -17,6 +17,7 @@ import { LISTA_DE_SIMBOLOS } from "./tinta.js?edicao=23";
 import { tituloDaParte } from "./partes.js?edicao=1";
 import { quebrasGravadas, quebraSobrando } from "./quebras.js?edicao=1";
 import { lerEntradas, titulosAncorados } from "./sumario.js?edicao=1";
+import { palavrasPartidas } from "./ortografia.js?edicao=1";
 
 // ── Catálogo ────────────────────────────────────────────────────────────────────────────────
 // id: { gravidade, titulo, explicacao }. O id é o mesmo do documento de regras.
@@ -42,6 +43,7 @@ export const REGRAS = {
   "ERRO-21": { gravidade: "erro", titulo: "Endereço com barra ou sublinhado sem código", explicacao: "No endereço da internet, a barra é `/ e o sublinhado é {-." },
   "ERRO-22": { gravidade: "erro", titulo: "Chave digitada sem o sinal simples", explicacao: "No texto, { é o sinal de maiúscula e } é o grau. A chave de conjunto se digita `{ … `}: N=`{0, 1, 2`}." },
   "ERRO-23": { gravidade: "erro", titulo: "Endereço eletrônico separado com hífen", explicacao: "O endereço (site ou e-mail) não coube na linha e a formatação automática o separou com hífen, como se fosse palavra. Quebre o endereço à mão, com ~ no fim da linha, num ponto como / ou . (a linha de baixo começa com dois espaços)." },
+  "ERRO-24": { gravidade: "erro", titulo: "Palavra partida por um espaço", explicacao: "Um espaço no meio da palavra (\"lumi nosos\", \"go verno\"), quase sempre sobra da hifenização do PDF. O espaço vai para o braille e a palavra sai partida. Pode estar no fim da linha: o BF junta a linha seguinte com um espaço." },
   "AVISO-01": { gravidade: "aviso", titulo: "Tipo de imagem com grafia estranha", explicacao: "A descrição começa pelo tipo de imagem (Fotografia, Ilustração, Mapa...). Parece erro de digitação." },
   "AVISO-02": { gravidade: "aviso", titulo: "Nota que não termina em ponto", explicacao: "No acervo, 97% das notas terminam com ponto antes do fecho _`]." },
   "AVISO-03": { gravidade: "aviso", titulo: "Recuo de 3 a 9 espaços", explicacao: "Fora de <F->, o parágrafo tem recuo de 2 espaços; com 3 a 9, o programa reduz para 2. Provavelmente digitação." },
@@ -151,6 +153,10 @@ export function revisar(linhas, opcoes = {}, extras = {}) {
   };
 
   revisarTexto(linhas, colunas, apontar, extras);
+  for (const achada of palavrasPartidas(linhas, extras.ortografia)) {
+    const quebra = achada.linhaFim !== achada.linha ? ` (o resto está no começo da linha ${achada.linhaFim + 1})` : "";
+    apontar("ERRO-24", achada.linha, achada.de, achada.ate, `Junte: ${achada.junta}.`, `"${achada.par}"${quebra}.`);
+  }
   revisarPaginas(linhas, faixas, paginacao, apontar, extras);
   for (const aviso of paginacao.avisos || []) {
     const linha = Number.isInteger(aviso.linha) ? aviso.linha : 0;

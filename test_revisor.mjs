@@ -96,6 +96,22 @@ confere("folha de rosto", ["          Produzido por Fundação", "          Dori
   if (!sumario.length) falha("sumário com página errada", sumario);
 }
 
+// Palavra partida por um espaço (ERRO-24), na linha e de uma linha para a outra.
+confere("palavra partida", ["O go verno decidiu."], ["ERRO-24"]);
+confere("palavra partida no fim da linha", ["que aparecem como pontos lumi ", "nosos, isso não representa"], ["ERRO-24"]);
+{
+  const [achada] = revisar(["<T->", "Ela tam bém busca a paz."], opcoes).ocorrencias.filter((item) => item.regra === "ERRO-24");
+  if (!achada || achada.sugestao !== "Junte: também." || achada.linha !== 1 || achada.de !== 4) falha("palavra partida: sugestão e posição", achada);
+}
+// Duas palavras de verdade, nomes, siglas, "et al", inglês: nada.
+confere("palavras separadas de propósito", ["Por que não? Ela cuida da casa de mais.", "Ele traduz em números e aplicam os conceitos."], [], ["ERRO-24"]);
+confere("nome, sigla e et al", ["SILVA et al. Robert A. Smith e o PET em uso."], [], ["ERRO-24"]);
+confere("linha que começa com espaço", ["pontos lumi", "  nosos"], [], ["ERRO-24"]);
+confere("separação de sílabas de propósito", ["Nes te meu po e ma no vo so ne to"], [], ["ERRO-24"]);
+confere("dentro de <F->", ["<F->", "O go verno", "<F+>"], [], ["ERRO-24"]);
+confere("endereço", ["~,https:`/`/www.site.com`/go verno~,"], [], ["ERRO-24"]);
+confere("inglês", ["I wake up at 7 every day and you have a video game."], [], ["ERRO-24"]);
+
 // Catálogo e relatório
 for (const id of Object.keys(REGRAS)) if (!REGRAS[id].titulo || !REGRAS[id].gravidade) falha("regra sem título", id);
 const resultado = revisar(["<T->", "Uma casa , e outra."], opcoes, { nomeArquivo: "teste.txt" });
