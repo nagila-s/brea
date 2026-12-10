@@ -1,0 +1,20 @@
+# Palavras que o VERO aceita mas que o Braúna não aceita: pedaços de palavra que, nos livros do
+# acervo, aparecem metade das vezes ou mais como pedaço de palavra partida ("movi mento", "apre senta").
+# Aceitá-las esconderia o erro. Uma por linha; linhas com # são comentário.
+# Medição: levantamento-ortografia/relatorio.md (dados/fragmentos.tsv).
+mento
+pro
+movi
+apre
+dutos
+ram
+cresci
+desmata
+his
+agro
+tura
+desem
+rela
+valo
+cado
+infla

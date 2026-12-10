@@ -1,0 +1,4 @@
+# Lista da equipe: palavras aprovadas que o dicionário aceita além do VERO (termos técnicos,
+# palavras novas). Uma por linha, em minúscula; linhas com # são comentário.
+# Entra no Braúna ao rodar "node gerar_dicionario.mjs" e "node montar.mjs".
+# Candidatas para aprovar: levantamento-ortografia/dados/equipe_semente.tsv.

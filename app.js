@@ -4,7 +4,8 @@ import { formatar } from "./pagina.js?edicao=43";
 import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=11";
 import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=40";
 import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=23";
-import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=15";
+import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=19";
+import { ignorarNoLivro } from "./ortografia.js?edicao=4";
 import { conferirDocx, gerarDocx } from "./docx.js?edicao=20";
 import { criarJanela } from "./pareada.js?edicao=44";
 import { linhaDoInicio, numerarPartes, numeroDaParte, ordenarPartes, tituloDaParte, ultimaPagina } from "./partes.js?edicao=1";
@@ -819,8 +820,28 @@ function extrasDasPartes() {
 // editor; o número de erros fica na barra de baixo e o clique abre a revisão.
 const contagemDeErros = { timer: 0 };
 
+// Ortografia: o dicionário da pessoa (palavras em minúscula) e se a revisão confere a ortografia,
+// guardados no navegador. Exportar e importar levam o dicionário para outro computador.
+const CHAVE_ORTOGRAFIA = "brauna-ortografia";
+const ortografia = (() => {
+  let dados = {};
+  try { dados = JSON.parse(localStorage.getItem(CHAVE_ORTOGRAFIA) || "{}"); } catch { dados = {}; }
+  return { ligada: dados.ligada !== false, pessoal: new Set(dados.pessoal || []) };
+})();
+
+function gravarOrtografia() {
+  try {
+    localStorage.setItem(CHAVE_ORTOGRAFIA, JSON.stringify({ ligada: ortografia.ligada, pessoal: [...ortografia.pessoal].sort() }));
+  } catch { /* sem espaço: fica só nesta sessão */ }
+}
+
+function palavrasDaLista(texto) {
+  return texto.split(/\s+/).map((palavra) => palavra.trim().toLocaleLowerCase("pt-BR")).filter((palavra) => /^[\p{L}-]+$/u.test(palavra));
+}
+
 function revisarAtual() {
   const extras = { nomeArquivo: estado.nome, ...extrasDasPartes() };
+  extras.ortografia = ortografia.ligada ? { pessoal: ortografia.pessoal } : false;
   if (!pareado.sujo && pareado.texto === $("texto").value && pareado.paginacao) {
     extras.paginacao = pareado.paginacao;
     extras.faixas = pareado.faixas;
@@ -1986,7 +2007,7 @@ function acao(nome) {
   } else if (nome === "ligar-sumario") {
     ligarSumarioAgora();
   } else if (nome === "ortografia-config") {
-    avisar("Verificador ortográfico", "A verificação ortográfica ainda vai ser refeita.");
+    abrirMeuDicionario();
   } else if (nome === "texto-tabela") {
     avisar("Texto para Tabela", "Texto para Tabela ainda não está pronto: vai ser refeito.");
   } else if (nome === "grafias") {
@@ -2804,7 +2825,9 @@ function mostrarRevisao() {
     const titulo = document.createElement("strong");
     titulo.textContent = item.titulo;
     botao.append(onde, titulo);
-    const detalhe = [item.detalhe, item.sugestao].filter(Boolean).join(" ");
+    // Na ortografia as sugestões viram botões logo abaixo; o texto só diz quando não há nenhuma.
+    const sugestao = item.palavra && item.sugestoes?.length ? null : item.sugestao;
+    const detalhe = [item.detalhe, sugestao].filter(Boolean).join(" ");
     if (detalhe) {
       const texto = document.createElement("span");
       texto.className = "revisao-detalhe";
@@ -2817,6 +2840,33 @@ function mostrarRevisao() {
       botao.append(trecho);
     }
     li.append(botao);
+    if (item.palavra) {
+      // Palavra fora do dicionário: trocar por uma sugestão, ignorar neste livro ou pôr no dicionário.
+      const acoes = document.createElement("div");
+      acoes.className = "revisao-acoes";
+      for (const sugestao of item.sugestoes || []) {
+        const trocar = document.createElement("button");
+        trocar.type = "button";
+        trocar.dataset.trocar = sugestao;
+        trocar.dataset.indice = String(indice);
+        trocar.textContent = sugestao;
+        trocar.title = `Trocar "${item.palavra}" por "${sugestao}"`;
+        acoes.append(trocar);
+      }
+      for (const [acao, rotulo, dica] of [
+        ["ignorar", "Ignorar neste livro", "Grava a palavra numa linha de anotação do livro (<*** ortografia: ... ***>), que não vai para o braille."],
+        ["dicionario", "Pôr no meu dicionário", "Guarda a palavra neste navegador; vale para todos os livros."],
+      ]) {
+        const outro = document.createElement("button");
+        outro.type = "button";
+        outro.className = "secundario";
+        outro.dataset[acao] = item.palavra;
+        outro.textContent = rotulo;
+        outro.title = dica;
+        acoes.append(outro);
+      }
+      li.append(acoes);
+    }
     lista.append(li);
   }
   if (visiveis.length > limite) {
@@ -2827,7 +2877,36 @@ function mostrarRevisao() {
   }
 }
 
+// Troca a palavra apontada pela sugestão, se o texto ainda está como na revisão.
+function trocarPalavra(item, sugestao) {
+  const linhas = linhasDoTexto();
+  if (linhas[item.linha]?.slice(item.de, item.ate) !== item.palavra) {
+    avisar("Ortografia", `Não troquei: "${item.palavra}" não está mais nesse lugar ou está partida entre linhas. Corrija no texto e revise de novo.`);
+    return;
+  }
+  let inicio = 0;
+  for (let indice = 0; indice < item.linha; indice += 1) inicio += linhas[indice].length + 1;
+  substituir(inicio + item.de, inicio + item.ate, sugestao);
+  abrirRevisao();
+}
+
 $("revisao-lista").addEventListener("click", (evento) => {
+  const acao = evento.target.closest(".revisao-acoes button");
+  if (acao) {
+    if (acao.dataset.trocar != null) {
+      const item = revisao.resultado?.ocorrencias[Number(acao.dataset.indice)];
+      if (item) trocarPalavra(item, acao.dataset.trocar);
+    } else if (acao.dataset.ignorar) {
+      trocarTextoComDesfazer(ignorarNoLivro(linhasDoTexto(), acao.dataset.ignorar).join("\n"));
+      abrirRevisao();
+    } else if (acao.dataset.dicionario) {
+      ortografia.pessoal.add(acao.dataset.dicionario.toLocaleLowerCase("pt-BR"));
+      gravarOrtografia();
+      abrirRevisao();
+      agendarContagemDeErros();
+    }
+    return;
+  }
   const botao = evento.target.closest(".item-revisao");
   if (!botao) return;
   const item = revisao.resultado?.ocorrencias[Number(botao.dataset.indice)];
@@ -2906,3 +2985,33 @@ $("simbolos-fechar").addEventListener("click", () => $("simbolos").close());
 $("inserir-simbolo").addEventListener("click", inserirSimbolo);
 $("busca-simbolo").addEventListener("input", preencherSimbolos);
 $("lista-simbolos").addEventListener("dblclick", inserirSimbolo);
+
+// ---------- Verificador ortográfico: o dicionário da pessoa ----------
+function abrirMeuDicionario() {
+  $("ortografia-ligada").checked = ortografia.ligada;
+  $("ortografia-pessoal").value = [...ortografia.pessoal].sort((a, b) => a.localeCompare(b, "pt-BR")).join("\n");
+  $("ortografia-dialogo").showModal();
+}
+
+$("ortografia-gravar").addEventListener("click", () => {
+  ortografia.ligada = $("ortografia-ligada").checked;
+  ortografia.pessoal = new Set(palavrasDaLista($("ortografia-pessoal").value));
+  gravarOrtografia();
+  $("ortografia-dialogo").close();
+  agendarContagemDeErros();
+  if ($("revisao").open) abrirRevisao();
+});
+$("ortografia-cancelar").addEventListener("click", () => $("ortografia-dialogo").close());
+$("ortografia-exportar").addEventListener("click", () => {
+  const palavras = palavrasDaLista($("ortografia-pessoal").value);
+  baixar("meu dicionário.txt", `${palavras.join("\r\n")}\r\n`, "text/plain;charset=utf-8");
+});
+$("ortografia-importar").addEventListener("click", () => $("ortografia-arquivo").click());
+$("ortografia-arquivo").addEventListener("change", async () => {
+  const arquivo = $("ortografia-arquivo").files[0];
+  $("ortografia-arquivo").value = "";
+  if (!arquivo) return;
+  const novas = palavrasDaLista(await arquivo.text());
+  const juntas = new Set([...palavrasDaLista($("ortografia-pessoal").value), ...novas]);
+  $("ortografia-pessoal").value = [...juntas].sort((a, b) => a.localeCompare(b, "pt-BR")).join("\n");
+});

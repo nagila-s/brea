@@ -663,6 +663,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 .item-revisao.aviso { border-left-color: var(--destaque); }
 .revisao-onde { font-size: 0.8em; opacity: 0.75; }
 .revisao-detalhe { font-size: 0.9em; }
+.revisao-acoes { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 8px 12px; }
+.revisao-acoes button { font-size: 0.85em; padding: 2px 8px; }
+#ortografia-pessoal { width: 100%; box-sizing: border-box; font-family: inherit; }
 .item-revisao code { font-size: 0.85em; opacity: 0.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .revisao-mais { padding: 6px 8px; font-size: 0.85em; opacity: 0.75; }
 

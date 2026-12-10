@@ -327,6 +327,20 @@
     </div>
   </dialog>
 
+  <dialog id="ortografia-dialogo" aria-labelledby="ortografia-titulo">
+    <h2 id="ortografia-titulo">Verificador ortográfico</h2>
+    <label class="cheque"><input type="checkbox" id="ortografia-ligada"> Apontar na revisão as palavras fora do dicionário</label>
+    <p>Meu dicionário: palavras que o verificador deve aceitar em todos os livros, uma por linha. Fica guardado neste navegador; use Exportar para levar a outro computador.</p>
+    <textarea id="ortografia-pessoal" rows="12" spellcheck="false" aria-label="Meu dicionário"></textarea>
+    <input type="file" id="ortografia-arquivo" accept=".txt,text/plain" hidden>
+    <div class="acoes-dialogo">
+      <button type="button" id="ortografia-importar" class="secundario">Importar…</button>
+      <button type="button" id="ortografia-exportar" class="secundario">Exportar</button>
+      <button type="button" id="ortografia-gravar">Gravar</button>
+      <button type="button" id="ortografia-cancelar">Cancelar</button>
+    </div>
+  </dialog>
+
   <dialog id="mencoes" aria-labelledby="mencoes-titulo">
     <h2 id="mencoes-titulo">Menções de página</h2>
     <p id="mencoes-resumo"></p>
@@ -363,6 +377,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?edicao=96"></script>
+  <script type="module" src="app.js?edicao=100"></script>
 </body>
 </html>
