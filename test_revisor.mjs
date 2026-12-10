@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { REGRAS, relatorioRevisao, revisar } from "./revisor.js";
+import { ignorarNoLivro } from "./ortografia.js";
 
 const opcoes = { codigo: "unificado", matematica: false, maiuscula: true, maiusculaPalavra: true, numero: true, interponto: true };
 
@@ -111,6 +112,28 @@ confere("separação de sílabas de propósito", ["Nes te meu po e ma no vo so n
 confere("dentro de <F->", ["<F->", "O go verno", "<F+>"], [], ["ERRO-24"]);
 confere("endereço", ["~,https:`/`/www.site.com`/go verno~,"], [], ["ERRO-24"]);
 confere("inglês", ["I wake up at 7 every day and you have a video game."], [], ["ERRO-24"]);
+
+// Palavra fora do dicionário (AVISO-29), com sugestões.
+confere("palavra errada", ["O aluno estava curzando a rua."], ["AVISO-29"]);
+{
+  const [achada] = revisar(["<T->", "Particulamente, ela foi."], opcoes).ocorrencias.filter((item) => item.regra === "AVISO-29");
+  if (!achada || achada.palavra !== "Particulamente" || achada.sugestoes[0] !== "Particularmente" || achada.de !== 0) falha("fora do dicionário: sugestão", achada);
+  const acento = revisar(["<T->", "Voce nao viu o imã."], opcoes).ocorrencias.filter((item) => item.regra === "AVISO-29");
+  if (acento.map((item) => item.sugestoes[0]).join(" ") !== "Você não ímã") falha("fora do dicionário: acento", acento);
+}
+confere("palavras certas", ["Ela leu o e-mail on-line e lê-se: a ONU e o Brasil cresceram."], [], ["AVISO-29"]);
+confere("nomes, grifo e referência", ["Ontem Cesar Brumini viu o *rebranding*.", "  BRUMINI, C. Livro. Edusp, 2020. Disponível em: aqui."], [], ["AVISO-29"]);
+confere("sílaba no fim da linha", ["O desenvol-", "vimento da cidade."], [], ["AVISO-29"]);
+confere("código e matemática", ["Br¬ockelmann e x=-1 para xo-1, 10km."], [], ["AVISO-29"]);
+confere("ignorada no livro", ["<*** ortografia: curzando ***>", "O aluno estava curzando a rua."], [], ["AVISO-29"]);
+confere("meu dicionário", ["O aluno estava curzando a rua."], [], ["AVISO-29"], { ortografia: { pessoal: new Set(["curzando"]) } });
+confere("verificador desligado", ["O aluno estava curzando a rua."], [], ["AVISO-29"], { ortografia: false });
+{
+  const linhas = ignorarNoLivro(["<*** Livro ***>", "<T->", "Texto."], "Brumini");
+  if (linhas.join("|") !== "<*** Livro ***>|<*** ortografia: Brumini ***>|<T->|Texto.") falha("ignorar no livro: linha nova", linhas);
+  const mais = ignorarNoLivro(ignorarNoLivro(linhas, "Celloto"), "brumini");
+  if (mais[1] !== "<*** ortografia: Brumini Celloto ***>") falha("ignorar no livro: acrescenta", mais);
+}
 
 // Catálogo e relatório
 for (const id of Object.keys(REGRAS)) if (!REGRAS[id].titulo || !REGRAS[id].gravidade) falha("regra sem título", id);

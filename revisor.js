@@ -17,7 +17,7 @@ import { LISTA_DE_SIMBOLOS } from "./tinta.js?edicao=23";
 import { tituloDaParte } from "./partes.js?edicao=1";
 import { quebrasGravadas, quebraSobrando } from "./quebras.js?edicao=1";
 import { lerEntradas, titulosAncorados } from "./sumario.js?edicao=1";
-import { palavrasPartidas } from "./ortografia.js?edicao=1";
+import { palavrasForaDoDicionario, palavrasPartidas } from "./ortografia.js?edicao=4";
 
 // ── Catálogo ────────────────────────────────────────────────────────────────────────────────
 // id: { gravidade, titulo, explicacao }. O id é o mesmo do documento de regras.
@@ -70,6 +70,7 @@ export const REGRAS = {
   "AVISO-26": { gravidade: "aviso", titulo: "Quebra forçada", explicacao: "O Braúna gravou uma quebra antes da palavra (linha <*** quebra forçada ***>), porque o BF a separaria deixando uma letra sozinha ou com hífen na última linha da página." },
   "AVISO-27": { gravidade: "aviso", titulo: "Sumário sem âncora", explicacao: "Entradas do sumário sem a âncora <*** sumário S… ***> não têm o número acertado sozinho. Use Revisão > Ligar sumário aos títulos." },
   "AVISO-28": { gravidade: "aviso", titulo: "Âncora do sumário sem par", explicacao: "A entrada aponta para um título (<*** título S… ***>) que não está em nenhuma das partes abertas." },
+  "AVISO-29": { gravidade: "aviso", titulo: "Palavra fora do dicionário", explicacao: "O verificador ortográfico não conhece a palavra. Pode ser erro de digitação ou palavra que falta no dicionário (termo técnico, palavra nova). Se estiver certa: Ignorar neste livro, ou Pôr no meu dicionário. Nomes com maiúscula no meio da frase, siglas, grifo e trechos em inglês não são conferidos." },
   "PAGINACAO": { gravidade: "aviso", titulo: "Aviso da paginação", explicacao: "Mensagem do próprio paginador." },
 };
 
@@ -136,7 +137,7 @@ export function revisar(linhas, opcoes = {}, extras = {}) {
   for (const faixa of faixas) {
     if (faixa.linha != null && paginaDaLinha[faixa.linha] == null) paginaDaLinha[faixa.linha] = faixa.pagina;
   }
-  const apontar = (regra, linha, de, ate, sugestao = null, detalhe = null) => {
+  const apontar = (regra, linha, de, ate, sugestao = null, detalhe = null, extra = null) => {
     const texto = linhas[linha] ?? "";
     ocorrencias.push({
       regra,
@@ -149,6 +150,7 @@ export function revisar(linhas, opcoes = {}, extras = {}) {
       trecho: texto.trim().slice(0, 120),
       sugestao,
       detalhe,
+      ...extra,
     });
   };
 
@@ -156,6 +158,14 @@ export function revisar(linhas, opcoes = {}, extras = {}) {
   for (const achada of palavrasPartidas(linhas, extras.ortografia)) {
     const quebra = achada.linhaFim !== achada.linha ? ` (o resto está no começo da linha ${achada.linhaFim + 1})` : "";
     apontar("ERRO-24", achada.linha, achada.de, achada.ate, `Junte: ${achada.junta}.`, `"${achada.par}"${quebra}.`);
+  }
+  // extras.ortografia.pessoal: as palavras do dicionário da pessoa. extras.ortografia === false: sem
+  // verificação ortográfica.
+  if (extras.ortografia !== false) {
+    for (const achada of palavrasForaDoDicionario(linhas, extras.ortografia || {})) {
+      const sugestao = achada.sugestoes.length ? `Sugestões: ${achada.sugestoes.join(", ")}.` : "Sem sugestão.";
+      apontar("AVISO-29", achada.linha, achada.de, achada.ate, sugestao, `"${achada.palavra}"`, { palavra: achada.palavra, sugestoes: achada.sugestoes });
+    }
   }
   revisarPaginas(linhas, faixas, paginacao, apontar, extras);
   for (const aviso of paginacao.avisos || []) {
