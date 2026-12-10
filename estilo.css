@@ -644,6 +644,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 #revisao-regra { max-width: 100%; }
 #revisao-lista { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--borda-forte); border-radius: 3px; }
 #revisao-lista li + li { border-top: 1px solid var(--borda-forte); }
+#revisao-lista li { display: flex; flex-wrap: wrap; align-items: flex-start; }
+#revisao-lista li .item-revisao { flex: 1; min-width: 0; }
+.revisao-ignorar { flex: none; margin: 6px 8px 0 0; padding: 2px 8px; font: inherit; font-size: 0.8em; color: inherit; background: transparent; border: 1px solid var(--borda-forte); border-radius: 3px; cursor: pointer; opacity: 0.75; }
+.revisao-ignorar:hover, .revisao-ignorar:focus-visible { opacity: 1; background: rgba(255, 255, 255, 0.08); }
 .item-revisao {
   display: flex;
   flex-direction: column;
@@ -663,7 +667,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 .item-revisao.aviso { border-left-color: var(--destaque); }
 .revisao-onde { font-size: 0.8em; opacity: 0.75; }
 .revisao-detalhe { font-size: 0.9em; }
-.revisao-acoes { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 8px 12px; }
+.revisao-acoes { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 8px 12px; }
 .revisao-acoes button { font-size: 0.85em; padding: 2px 8px; }
 #ortografia-pessoal { width: 100%; box-sizing: border-box; font-family: inherit; }
 .item-revisao code { font-size: 0.85em; opacity: 0.8; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -688,3 +692,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--destaque); }
 /* Item que abre outro menu (Inserir, Codificação, Separador...): seta à direita. */
 .submenu .menu-item > button { display: flex; justify-content: space-between; gap: 18px; width: 100%; }
 .submenu .menu-item > button::after { content: "›"; color: var(--texto-suave); }
+
+/* Item de menu que não vale agora (ex.: "de todas as partes" com uma parte só): apagado e sem destaque. */
+.submenu button:disabled, .menu > button:disabled { opacity: 0.4; cursor: default; }
+.submenu button:disabled:hover, .menu > button:disabled:hover { background: transparent; border-color: transparent; }

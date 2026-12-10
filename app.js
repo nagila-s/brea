@@ -1,18 +1,19 @@
 import { tabelas } from "./tabelas.js";
 import { classificar, formatoDoArquivo, preparar, reescreverFormato, resumo } from "./comandos.js?edicao=30";
-import { formatar } from "./pagina.js?edicao=43";
-import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=11";
+import { formatar } from "./pagina.js?edicao=46";
+import { contarQuebras, finalizarTexto, mesmoBraille, paginasAntesDasQuebras, paginasEsvaziadas, removerQuebras } from "./finalizar.js?edicao=14";
 import { marcasPorLinha, montarFaixas } from "./faixas.js?edicao=40";
-import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=23";
-import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=19";
+import { montarTinta, parearGrifos, relatorioTinta } from "./tinta.js?edicao=33";
+import { REGRAS, relatorioRevisao, revisar } from "./revisor.js?edicao=28";
+import { conferirDocx, gerarDocx } from "./docx.js?edicao=30";
 import { ignorarNoLivro } from "./ortografia.js?edicao=4";
-import { conferirDocx, gerarDocx } from "./docx.js?edicao=20";
 import { criarJanela } from "./pareada.js?edicao=44";
-import { linhaDoInicio, numerarPartes, numeroDaParte, ordenarPartes, tituloDaParte, ultimaPagina } from "./partes.js?edicao=1";
-import { forcarQuebras } from "./quebras.js?edicao=1";
-import { acertarSumario, ligarSumario, titulosAncorados } from "./sumario.js?edicao=1";
+import { linhaDoInicio, numerarPartes, numeroDaParte, ordenarPartes, tituloDaParte, ultimaPagina } from "./partes.js?edicao=2";
+import { forcarQuebras } from "./quebras.js?edicao=4";
+import { acertarSumario, ligarSumario, titulosAncorados } from "./sumario.js?edicao=2";
 import { mencoesDePagina } from "./mencoes.js?edicao=1";
 import { grafias, procurarGrafias } from "./grafias.js?edicao=1";
+import { escolherParaAbrir, escolherParaSalvar, gravarNoArquivo, guardarAlcas, lerAlcas, podeGravarNoArquivo } from "./arquivos.js?edicao=1";
 import { avisoDeFaltantes, codificarParaBrailleFacil } from "./codificacao.js?edicao=1";
 import {
   aoDigitarMenor,
@@ -48,6 +49,8 @@ const $ = (id) => document.getElementById(id);
 
 const estado = {
   nome: "sem título",
+  // Alça do arquivo aberto (arquivos.js), quando há uma só parte; com abas, cada aba tem a sua.
+  alca: null,
   sujo: false,
   persistTimer: 0,
   tituloTimer: 0,
@@ -428,6 +431,13 @@ function trocarAba(indice) {
 function desenharAbas() {
   const barra = $("abas");
   barra.hidden = partes.abas.length < 2;
+  // "... de todas as partes" só vale com duas partes ou mais abertas.
+  for (const acao of ["salvar-todas", "tinta-todas"]) {
+    const botao = document.querySelector(`[data-acao=${acao}]`);
+    if (!botao) continue;
+    botao.disabled = partes.abas.length < 2;
+    botao.title = botao.disabled ? "Abra duas partes ou mais do livro (Arquivo > Abrir, escolhendo várias) para usar." : "";
+  }
   if (barra.hidden) {
     barra.replaceChildren();
     return;
@@ -448,8 +458,11 @@ function desenharAbas() {
   );
 }
 
+// lista: File[], ou [{ arquivo: File, alca }] quando veio do seletor com acesso ao arquivo.
 async function abrirArquivos(lista) {
-  const arquivos = ordenarPartes([...lista], (arquivo) => arquivo.name);
+  const itens = [...lista].map((item) => (item instanceof File ? { arquivo: item, alca: null } : item));
+  const ordenados = ordenarPartes(itens, (item) => item.arquivo.name);
+  const arquivos = ordenados.map((item) => item.arquivo);
   const textos = await Promise.all(arquivos.map(lerArquivo));
   partes.ultimas = [];
   partes.trocas = new Map();
@@ -460,16 +473,86 @@ async function abrirArquivos(lista) {
     $("texto").value = textos[0];
     pareado.semBase = true;
     estado.nome = arquivos[0].name;
+    estado.alca = ordenados[0].alca;
     estado.sujo = false;
     desenharAbas();
     irAoInicio();
     desenhar();
   } else {
-    partes.abas = arquivos.map((arquivo, indice) => ({ nome: arquivo.name, texto: textos[indice], sujo: false }));
+    partes.abas = arquivos.map((arquivo, indice) => ({ nome: arquivo.name, texto: textos[indice], sujo: false, alca: ordenados[indice].alca }));
+    estado.alca = null;
     carregarAba(0);
     numerarAbas();
   }
   persistir();
+  guardarAlcasAbertas();
+}
+
+// ---------- Gravar no arquivo aberto (arquivos.js) ----------
+function alcaAtual() {
+  return partes.abas.length >= 2 ? partes.abas[partes.atual]?.alca || null : estado.alca;
+}
+
+function trocarAlcaAtual(alca) {
+  if (partes.abas.length >= 2) partes.abas[partes.atual].alca = alca;
+  else estado.alca = alca;
+  guardarAlcasAbertas();
+}
+
+function guardarAlcasAbertas() {
+  if (!podeGravarNoArquivo()) return;
+  guardarAlcas({ unica: estado.alca, abas: partes.abas.map((aba) => aba.alca || null) });
+}
+
+// Depois de recarregar a página: as alças voltam para os arquivos com o mesmo nome.
+async function restaurarAlcas() {
+  if (!podeGravarNoArquivo()) return;
+  const alcas = await lerAlcas();
+  if (!alcas) return;
+  if (partes.abas.length >= 2) {
+    partes.abas.forEach((aba, indice) => {
+      const alca = alcas.abas?.[indice];
+      if (alca && alca.name === aba.nome) aba.alca = alca;
+    });
+  } else if (alcas.unica && alcas.unica.name === estado.nome) {
+    estado.alca = alcas.unica;
+  }
+}
+
+async function abrirPeloSeletor() {
+  if (!podeGravarNoArquivo()) {
+    $("arquivo").click();
+    return;
+  }
+  let escolhidos;
+  try {
+    escolhidos = await escolherParaAbrir();
+  } catch {
+    $("arquivo").click();
+    return;
+  }
+  if (escolhidos?.length) abrirArquivos(escolhidos);
+}
+
+// Grava os bytes no arquivo da alça. Sem alça (ou sem licença), baixa uma cópia, como antes.
+// Devolve "gravado", "baixado" ou null (a pessoa desistiu de escolher onde gravar).
+async function gravarOuBaixar(alca, nome, bytes, { perguntar = true } = {}) {
+  if (podeGravarNoArquivo()) {
+    let destino = alca;
+    if (!destino && perguntar) {
+      destino = await escolherParaSalvar(nome);
+      if (!destino) return null;
+    }
+    if (destino) {
+      try {
+        if (await gravarNoArquivo(destino, bytes)) return { como: "gravado", alca: destino };
+      } catch {
+        /* sem licença ou arquivo movido: baixa uma cópia */
+      }
+    }
+  }
+  baixar(nome, bytes, "text/plain;charset=windows-1252");
+  return { como: "baixado", alca: null };
 }
 
 function paginarTexto(texto) {
@@ -508,7 +591,8 @@ function numerarAbas({ saindo = false } = {}) {
   const linhaAtual = linhaDoInicio(area.value.split("\n"));
   if (!saindo && linhaAtual >= 0 && document.activeElement === area && posicao().linha === linhaAtual) return;
   const numeros = partes.abas.map((aba) => numeroDaParte(aba.nome));
-  const conta = numerarPartes(partes.abas.map((aba) => aba.texto), paginarTexto, partes.ultimas, numeros);
+  const interpontos = partes.abas.map((aba) => opcoes(aba.texto).interponto === true);
+  const conta = numerarPartes(partes.abas.map((aba) => aba.texto), paginarTexto, partes.ultimas, numeros, interpontos);
   partes.ultimas = conta.ultimas;
   if (!conta.trocas.length) return;
   for (const { indice, linha, de, para } of conta.trocas) {
@@ -549,12 +633,15 @@ function mostrarAvisoDePartes() {
   }
   const itens = trocas.map(([indice, { de, para }], ordem) => `${rotuloDaAba(partes.abas[indice])} ${ordem ? "na" : "agora começa na página"} ${para} (era ${de})`);
   const lista = itens.length === 1 ? itens[0] : `${itens.slice(0, -1).join("; ")} e ${itens[itens.length - 1]}`;
+  const regra = opcoes(partes.abas[0].texto).interponto === true
+    ? "Cada parte começa na primeira página ímpar depois da última página da anterior."
+    : "Cada parte começa na página seguinte à última da anterior.";
   aviso.querySelector(".texto-aviso").textContent =
-    `Numeração das partes acertada: ${lista}. Cada parte começa na primeira página ímpar depois da última página da anterior. As partes mudadas ficam como não salvas.`;
+    `Numeração das partes acertada: ${lista}. ${regra} As partes mudadas ficam como não salvas.`;
   aviso.hidden = false;
 }
 
-function salvarTodas() {
+async function salvarTodas() {
   if (partes.abas.length < 2) {
     salvar();
     return;
@@ -562,12 +649,19 @@ function salvarTodas() {
   corrigirAntesDeGravar({ todas: true });
   guardarAba();
   const avisos = [];
+  const baixadas = [];
   for (const aba of partes.abas) {
     if (!aba.sujo) continue;
     const { bytes, faltando } = codificarParaBrailleFacil(aba.texto);
-    baixar(aba.nome.endsWith(".txt") ? aba.nome : `${aba.nome}.txt`, bytes, "text/plain;charset=windows-1252");
+    const nome = aba.nome.endsWith(".txt") ? aba.nome : `${aba.nome}.txt`;
+    // Parte sem arquivo de origem não abre um seletor para cada uma: vai baixada.
+    const feito = await gravarOuBaixar(aba.alca || null, nome, bytes, { perguntar: false });
+    if (feito?.como === "baixado") baixadas.push(nome);
     if (faltando.length) avisos.push(`${aba.nome}: ${avisoDeFaltantes(faltando)}`);
     aba.sujo = false;
+  }
+  if (baixadas.length && podeGravarNoArquivo()) {
+    avisos.unshift(`${baixadas.length === 1 ? "Esta parte foi baixada" : "Estas partes foram baixadas"} como arquivo novo, porque não foi possível gravar no arquivo aberto: ${baixadas.join(", ")}.`);
   }
   if (avisos.length) avisar("Salvar todas as partes", avisos.join("\n\n"));
   estado.sujo = false;
@@ -713,7 +807,9 @@ function ligarSumarioAgora() {
       : "Nenhuma entrada nova foi ligada.",
   ];
   if (soltas) {
-    frases.push(`${soltas} ${soltas === 1 ? "entrada ficou solta" : "entradas ficaram soltas"}: o título não foi achado (escrito diferente no corpo, ou numa parte que não está aberta) ou está longe da página que o sumário diz.`);
+    const nomes = resultado.soltas.slice(0, 6).map((solta) => `"${solta.titulo}" (linha ${solta.linha + 1})`).join("; ");
+    const mais = soltas > 6 ? ` e mais ${soltas - 6}` : "";
+    frases.push(`${soltas} ${soltas === 1 ? "entrada ficou solta" : "entradas ficaram soltas"}: ${nomes}${mais}. O título não foi achado (escrito diferente no corpo, ou numa parte que não está aberta) ou está longe da página que o sumário diz. Preencha ${soltas === 1 ? "o número dela" : "o número delas"} à mão.`);
   }
   if (trocas.length) frases.push(`${trocas.length} ${trocas.length === 1 ? "número foi acertado" : "números foram acertados"}.`);
   frases.push(`Os títulos foram procurados ${abertas}. Ctrl+Z desfaz na parte aberta.`);
@@ -846,7 +942,50 @@ function revisarAtual() {
     extras.paginacao = pareado.paginacao;
     extras.faixas = pareado.faixas;
   }
-  return revisar(linhasDoTexto(), opcoes(), extras);
+  const resultado = revisar(linhasDoTexto(), opcoes(), extras);
+  const ignorados = lerIgnorados();
+  const ocorrencias = resultado.ocorrencias.filter((item) => !ignorados.has(chaveIgnorada(item)));
+  const deixadas = resultado.ocorrencias.filter((item) => ignorados.has(chaveIgnorada(item)));
+  return {
+    ocorrencias,
+    ignoradas: deixadas,
+    resumo: {
+      erros: ocorrencias.filter((item) => item.gravidade === "erro").length,
+      avisos: ocorrencias.filter((item) => item.gravidade === "aviso").length,
+      porRegra: ocorrencias.reduce((conta, item) => ({ ...conta, [item.regra]: (conta[item.regra] || 0) + 1 }), {}),
+    },
+  };
+}
+
+// Apontamentos ignorados, por arquivo, guardados no navegador. A chave é a regra e o trecho (não
+// a linha), para continuar valendo quando o texto acima muda. Trecho igual com a mesma regra
+// conta como o mesmo apontamento.
+const CHAVE_IGNORADOS = "brauna-ignorados-v1";
+function chaveIgnorada(item) {
+  return `${item.regra}|${item.trecho || ""}|${item.trecho ? "" : item.detalhe || ""}`;
+}
+function todosIgnorados() {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_IGNORADOS) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function lerIgnorados() {
+  return new Set(todosIgnorados()[estado.nome] || []);
+}
+function marcarIgnorado(item, ignorar) {
+  const todos = todosIgnorados();
+  const lista = new Set(todos[estado.nome] || []);
+  if (ignorar) lista.add(chaveIgnorada(item));
+  else lista.delete(chaveIgnorada(item));
+  if (lista.size) todos[estado.nome] = [...lista];
+  else delete todos[estado.nome];
+  try {
+    localStorage.setItem(CHAVE_IGNORADOS, JSON.stringify(todos));
+  } catch {
+    /* sem acesso ao armazenamento: vale só até a próxima revisão */
+  }
 }
 
 function agendarContagemDeErros() {
@@ -1471,20 +1610,27 @@ function irAoInicio() {
 
 // O arquivo sai no formato do Braille Fácil (codificacao.js): windows-1252 e CR LF, como os .txt
 // do acervo. Em UTF-8, o Braille Fácil abriria os acentos trocados.
-function salvar() {
+// Com acesso a arquivos (Chrome, Edge), grava no próprio arquivo aberto; senão, baixa.
+async function salvar({ comoNovo = false } = {}) {
   corrigirAntesDeGravar();
   const { bytes, faltando } = codificarParaBrailleFacil($("texto").value);
-  const blob = new Blob([bytes], { type: "text/plain;charset=windows-1252" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = estado.nome.endsWith(".txt") ? estado.nome : `${estado.nome}.txt`;
-  link.click();
-  URL.revokeObjectURL(url);
+  const nome = estado.nome.endsWith(".txt") ? estado.nome : `${estado.nome}.txt`;
+  const feito = await gravarOuBaixar(comoNovo ? null : alcaAtual(), nome, bytes);
+  if (!feito) return;
+  if (feito.alca && feito.alca !== alcaAtual()) {
+    trocarAlcaAtual(feito.alca);
+    estado.nome = feito.alca.name;
+  }
   estado.sujo = false;
   desenhar();
   desenharAbas();
-  if (faltando.length) avisar("Salvar", avisoDeFaltantes(faltando));
+  persistir();
+  const avisos = [];
+  if (feito.como === "baixado" && podeGravarNoArquivo() && alcaAtual()) {
+    avisos.push("Não foi possível gravar no arquivo aberto (o navegador não deu licença, ou o arquivo foi movido): foi baixada uma cópia.");
+  }
+  if (faltando.length) avisos.push(avisoDeFaltantes(faltando));
+  if (avisos.length) avisar("Salvar", avisos.join("\n\n"));
 }
 
 function novo() {
@@ -1499,7 +1645,9 @@ function novo() {
   $("texto").value = "";
   pareado.semBase = true;
   estado.nome = "sem título";
+  estado.alca = null;
   estado.sujo = false;
+  guardarAlcasAbertas();
   $("texto").focus();
   desenhar();
   persistir();
@@ -1919,13 +2067,17 @@ function acao(nome) {
     "sep-pequena": "               ::::::::::::::::::::::::",
   };
   if (nome === "novo") novo();
-  else if (nome === "abrir") $("arquivo").click();
+  else if (nome === "abrir") abrirPeloSeletor();
   else if (nome === "salvar") salvar();
   else if (nome === "salvar-todas") salvarTodas();
   else if (nome === "tinta-todas") exportarTintaDasPartes();
   else if (nome === "finalizar") finalizar();
   else if (nome === "remover-quebras") pedirRemoverQuebras();
   else if (nome === "salvar-como") {
+    if (podeGravarNoArquivo()) {
+      salvar({ comoNovo: true });
+      return;
+    }
     const nomeArquivo = window.prompt("Salvar como", estado.nome);
     if (!nomeArquivo || !nomeArquivo.trim()) return;
     estado.nome = nomeArquivo.trim();
@@ -2006,8 +2158,6 @@ function acao(nome) {
     gravarQuebrasForcadas();
   } else if (nome === "ligar-sumario") {
     ligarSumarioAgora();
-  } else if (nome === "ortografia-config") {
-    abrirMeuDicionario();
   } else if (nome === "texto-tabela") {
     avisar("Texto para Tabela", "Texto para Tabela ainda não está pronto: vai ser refeito.");
   } else if (nome === "grafias") {
@@ -2189,6 +2339,7 @@ function preencherTabela() {
 }
 
 restaurar();
+restaurarAlcas();
 preencherSimbolos();
 irAoInicio();
 desenhar();
@@ -2800,15 +2951,21 @@ function abrirRevisao() {
 }
 
 function mostrarRevisao() {
-  const { ocorrencias, resumo } = revisao.resultado;
+  const { ocorrencias, ignoradas, resumo } = revisao.resultado;
   const filtro = document.querySelector('input[name="revisao-filtro"]:checked')?.value || "todos";
   const regra = $("revisao-regra").value;
-  const visiveis = ocorrencias
+  const verIgnorados = filtro === "ignorados";
+  const fonte = verIgnorados ? ignoradas : ocorrencias;
+  const visiveis = fonte
     .map((item, indice) => ({ item, indice }))
-    .filter(({ item }) => (filtro === "todos" || item.gravidade === filtro) && (!regra || item.regra === regra));
-  $("revisao-resumo").textContent = ocorrencias.length
-    ? `${resumo.erros} erro(s) e ${resumo.avisos} aviso(s). Nem todo aviso é erro: confira o trecho antes de mudar.`
-    : "Nada a apontar.";
+    .filter(({ item }) => (verIgnorados || filtro === "todos" || item.gravidade === filtro) && (!regra || item.regra === regra));
+  $("revisao-ignorados-rotulo").textContent = `Ignorados (${ignoradas.length})`;
+  const deixados = ignoradas.length ? ` ${ignoradas.length} ignorado(s).` : "";
+  $("revisao-resumo").textContent = verIgnorados
+    ? (ignoradas.length ? "Apontamentos ignorados neste arquivo. Use \"Voltar a apontar\" para que voltem à revisão." : "Nenhum apontamento ignorado neste arquivo.")
+    : ocorrencias.length
+      ? `${resumo.erros} erro(s) e ${resumo.avisos} aviso(s).${deixados} Nem todo aviso é erro: confira o trecho antes de mudar.`
+      : `Nada a apontar.${deixados}`;
   const lista = $("revisao-lista");
   lista.replaceChildren();
   const limite = 500;
@@ -2818,6 +2975,7 @@ function mostrarRevisao() {
     botao.type = "button";
     botao.className = `item-revisao ${item.gravidade}`;
     botao.dataset.indice = String(indice);
+    if (verIgnorados) botao.dataset.ignorado = "1";
     botao.title = REGRAS[item.regra].explicacao;
     const onde = document.createElement("span");
     onde.className = "revisao-onde";
@@ -2839,8 +2997,16 @@ function mostrarRevisao() {
       trecho.textContent = item.trecho;
       botao.append(trecho);
     }
-    li.append(botao);
-    if (item.palavra) {
+    const alternar = document.createElement("button");
+    alternar.type = "button";
+    alternar.className = "revisao-ignorar";
+    alternar.dataset.indice = String(indice);
+    alternar.textContent = verIgnorados ? "Voltar a apontar" : "Ignorar";
+    alternar.title = verIgnorados
+      ? "Este apontamento volta a aparecer na revisão e na contagem de erros."
+      : "Tira este apontamento da revisão e da contagem de erros deste arquivo. Dá para desfazer em Ignorados.";
+    li.append(botao, alternar);
+    if (item.palavra && !verIgnorados) {
       // Palavra fora do dicionário: trocar por uma sugestão, ignorar neste livro ou pôr no dicionário.
       const acoes = document.createElement("div");
       acoes.className = "revisao-acoes";
@@ -2891,6 +3057,18 @@ function trocarPalavra(item, sugestao) {
 }
 
 $("revisao-lista").addEventListener("click", (evento) => {
+  const alternar = evento.target.closest(".revisao-ignorar");
+  if (alternar) {
+    const verIgnorados = document.querySelector('input[name="revisao-filtro"]:checked')?.value === "ignorados";
+    const item = (verIgnorados ? revisao.resultado?.ignoradas : revisao.resultado?.ocorrencias)?.[Number(alternar.dataset.indice)];
+    if (!item) return;
+    const rolagem = $("revisao-lista").scrollTop;
+    marcarIgnorado(item, !verIgnorados);
+    abrirRevisao();
+    $("revisao-lista").scrollTop = rolagem;
+    contarErros();
+    return;
+  }
   const acao = evento.target.closest(".revisao-acoes button");
   if (acao) {
     if (acao.dataset.trocar != null) {
@@ -2909,7 +3087,7 @@ $("revisao-lista").addEventListener("click", (evento) => {
   }
   const botao = evento.target.closest(".item-revisao");
   if (!botao) return;
-  const item = revisao.resultado?.ocorrencias[Number(botao.dataset.indice)];
+  const item = (botao.dataset.ignorado ? revisao.resultado?.ignoradas : revisao.resultado?.ocorrencias)?.[Number(botao.dataset.indice)];
   if (!item) return;
   for (const outro of document.querySelectorAll(".item-revisao.atual")) outro.classList.remove("atual");
   botao.classList.add("atual");
@@ -2993,6 +3171,8 @@ function abrirMeuDicionario() {
   $("ortografia-dialogo").showModal();
 }
 
+// A ortografia entra na revisão do livro: o dicionário se abre de dentro dela.
+$("revisao-dicionario").addEventListener("click", abrirMeuDicionario);
 $("ortografia-gravar").addEventListener("click", () => {
   ortografia.ligada = $("ortografia-ligada").checked;
   ortografia.pessoal = new Set(palavrasDaLista($("ortografia-pessoal").value));

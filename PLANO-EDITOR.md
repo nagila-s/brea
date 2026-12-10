@@ -164,16 +164,52 @@ A tinta gerada foi comparada linha a linha com o .docx revisado pela produção,
   - linha separadora (só ":") vira travessões, e ":•:•:" vira "—•—•—";
   - o pontilhado do sumário ("Título ::::: 12") vira uma tabulação com pontilhado até a margem direita;
   - o grifo vale no `<F->` quando abre e fecha na mesma linha;
-  - "?e" vira "è", e "×" vira a letra x;
+  - "?e" vira "è"; o vezes ("3\"4", "2`*3") sai "×" (decisão de 09/12/2026; antes era a letra x, tirada do Araribá revisado);
   - a lista de símbolos braille troca o código pelo símbolo em tinta, ou pelos pontos nos sinais exclusivos do braille (tabela `LISTA_DE_SIMBOLOS` no `tinta.js`);
   - o hífen de corte dentro de um grifo sai grifado.
+
+## Conferência com a tinta do fornecedor (Ápis Mais História 4, cinco partes, 09/12)
+
+A tinta do Braúna foi comparada página a página com os .docm do fornecedor, gerados dos mesmos .txt. Das 514 páginas, 281 têm o texto idêntico, 191 só diferem na tipografia (aspas curvas, marcador •, hífen) e 25 nos quadros e tabelas. O que mudou no Braúna:
+
+- **Quadro e tabela sem marca viram tabela do Word.** O desenho fechado em grade (moldura com os lados `l` e `_`) vira tabela do Word com ou sem `<*** tabela>`; o quadro de uma coluna vira tabela de uma célula. Continua desenhado com traços quando não cabe inteiro na página ou quando o braille está torto (abaixo).
+- **Códigos convertidos:** ordinal (`2ío` → 2º, `1ía` → 1ª), circunflexo de letra estrangeira (`^i` → î), trema separado (`¬ u` → ü), `?` dentro de endereço eletrônico (fica `?`, não vira acento grave), `$` depois de maiúsculas no endereço (`{{hz$e` → HZe), linha do fim da parte (`h:::: Fim da Quarta Parte` → `—— Fim da Quarta Parte`, como o fornecedor).
+- **Vão para a conferência (relatório da tinta):** ponto entre algarismos digitado com `'` (`372'89` → 372.89), ordinal separado do número (`1 ío`), trema separado, e grifo com o asterisco colado (`*legislação*trabalhista`, `e*stábulo*`): o grifo vale, e o trecho é listado.
+- **Revisão:** ERRO-25, entrada do sumário maior que a linha braille (o número vai sozinho para a linha de baixo); ERRO-26, lado do quadro fora do lugar no braille (o sinal de maiúscula ocupa cela e empurra o `_` para fora do canto).
+- **Erros do fornecedor que o Braúna não comete:** hífen trocado por meia-risca (Beira–Mar, CEP 01418–002), código do Braille Fácil cru na tinta (`::õo::õo::`), setas sem o símbolo na lista de símbolos, ponto final apagado de endereço.
+
+## Mais duas coleções do fornecedor e as macros dele (Ápis Mais Arte 3 e Educação Digital e Midiática, 09/12)
+
+Comparação com a tinta do fornecedor e com o livro impresso (os PDFs da editora vieram nas pastas). Arte 3: 387 páginas, 230 idênticas, 134 só de tipografia. Educação Digital: 319 páginas, 173 idênticas, 79 só de tipografia. O que sobra é quase todo erro do fornecedor (código do Braille Fácil cru, setas da fonte Symbol, "&y" no lugar de "çy", "(1,b)" em vez de "(1, B)").
+
+**Como o fornecedor faz a tinta:** uma macro do Word (BrailleTinta, cerca de 11 mil linhas de VBA), que trabalha no documento já voltado do braille para letras, uma linha braille por parágrafo, em Verdana 20. Não pagina (usa a paginação do braille). A maior parte são ferramentas manuais: a pessoa seleciona o trecho e roda. Uma segunda macro (MesclarDadosBrailleTinta) traz do Word original da editora as fórmulas e tabelas. As macros têm uma trava de data: a partir de 28/01/2027 pedem senha e, sem ela, fecham o documento sem salvar.
+
+O que o Braúna aprendeu:
+- **Grifo:** "$*…$*" dentro de "*…*" (grifo dentro de grifo); "*" com espaço antes fechando o grifo ("(Four Cats) *]", o espaço some); letra grifada no meio da palavra ("(*r*ed)"); o "*" colado entre duas palavras vira o espaço que faltava.
+- **Códigos:** "N.º 11.556" e "N.o 11.556" → Nº (o braille dos dois é o mesmo); "–" ou "—" colado do Word entre espaços → — (o Braille Fácil faz o travessão); menos na conta com "=" ("654-100=554") → "–", como no livro; setas compridas ("õ:::", ":::o", "õ:::o"); ≥ (o=) e ≤ (õ=); "$" sobrando depois da palavra em maiúsculas ("{{onu$"), que vai para a conferência; pontilhado de sumário com só dois pontos (":: 85").
+- **Desenhos:** caixa de celas cheias ("====" em cima e embaixo, "é" nos lados) vira quadro; a legenda de desenho em celas ("wr = Amarelo", "éé = Preto") sai nas mesmas celas do desenho; rótulo sozinho no desenho ("a)", "Sol.") e palavra composta ("Centro-Oeste") ficam em tinta; "éé" e "ééwrwr" deixam de contar como palavra.
+- **Revisão:** AVISO-30, "–" do Word entre números (vira travessão no braille); AVISO-31, grifo para conferir (o mesmo pareamento da tinta); AVISO-32, palavra repetida ("dentro dentro", e no História 4 "onde onde" e "mulher mulher", que ninguém tinha apontado).
+- **Decidido (09/12), revisto em 10/12:** a divisão "40ÿ4" continua "40/4" na tinta, mesmo com o livro impresso usando "40 : 4". (Em 10/12 a divisão na conta passou a sair ÷; ver abaixo.)
+- **Decidido (09/12):** o vezes sai "×", como no livro impresso ("36,2 cm × 28,6"), e não mais a letra x. O "x" de "versus" ({") continua.
+- **Ficou de fora:** palavra partida ("Ciga no", "pro dutos") e erro de digitação ("particapação") pedem um dicionário. (Resolvido em 10/12 com o verificador ortográfico: ERRO-24 e AVISO-29. "particapação" continua passando porque está dentro de um grifo, que o verificador não confere.)
+
+## Pedidos dos editores sobre a tinta (10/12)
+
+- **Fontes dos desenhos:** o edital aceita só Helvetica, Arial e Verdana na tinta. Os desenhos em celas vão na **Braille Brasil thing** (a cela é o caractere do Braille Fácil que a fonte desenha; tabela de 64 celas lida da própria fonte) e o texto deles na **Verdana Braille**; as duas têm todos os caracteres com 740/1024 da altura, então cela e letra ocupam o mesmo espaço. São as fontes (e os nomes) que o fornecedor usa. A Consolas saiu de vez e a Segoe UI Symbol saiu dos desenhos.
+- **Símbolos do texto (lista de símbolos):** a tabela de larguras da Verdana (`verdana.js`) tinha só 362 dos 738 caracteres da fonte, e ‰ ─ ′ ″ € ● ≥ ≤ iam para a Segoe sem precisar; foi completada (752). O que a Verdana não tem e o Arial tem vai no **Arial** (as setas, ♀ ♂, ■). Só ★ ✝ ⚧ ✓ continuam na Segoe UI Symbol: nenhuma das três fontes do edital os tem. O fornecedor usa Symbol, Wingdings, Wingdings 2 e Segoe nesses lugares (e caracteres da Symbol escritos em Verdana, que saem quebrados), e ’ e ’’ para minuto e segundo.
+- **Decidido:** todo quadro ou tabela desenhado com moldura vira **tabela do Word**, e o que não seguiu o desenho certinho vai para a conferência no relatório da tinta: tabela aberta (sem moldura de fora, "====" e "gggg" como régua), lado do quadro fora do lugar ("lAntepassado _"), texto fora da moldura (vira uma coluna a mais) e quadro que passa de página (uma tabela em cada página). A tabela pode abrir a página (a quebra vai na primeira linha dela) e terminar o arquivo (um parágrafo mínimo depois dela, que a conferência pula). Nas 16 partes dos livros do fornecedor: 78 tabelas, 49 para conferir, nenhum desenho com traços.
+- **Conta armada** no <F-> (traço ":::::" e linhas só de números e sinais): antes saía como texto comum, em Verdana proporcional, com os algarismos desalinhados. Agora cada algarismo e sinal fica na sua cela, em Verdana Braille (a cela do sinal de número fica vazia antes do número, e as unidades ficam uma embaixo da outra), o vezes no começo da linha ("#c) sai ×, e o traço sai em pontos, na Braille Brasil. A conta de dividir com chave (com ÿ) continua como desenho livre.
+- **Decidido:** fechamento da parte ("l", "l", "h:::: Fim da Quarta Parte"): dentro e fora do <F->, cada "l" vira "|" e o "h::::" vira "——". Antes, dentro do <F-> saía │ └─── e fora os "l" ficavam como letra.
+- **Decidido:** a divisão na conta sai **÷**: "40 ÿ 4 = 10" (com espaços) e "12ÿ4=3" (número ÿ número = número, sozinho). A fração continua "/" ("1ÿ4", "1ÿ4 + 1ÿ4 = 1ÿ2", "3ÿ4 = 6ÿ8"), e "`/" também. "#abÿ#d" agora é convertido.
+- **Decidido:** o versus ({") também sai **×** ("Brasil ×Argentina"), nunca a letra x; e o vezes com espaço ("30 cm "18 cm", "6 " 7 = 42") sai × quando vem depois de número (com ou sem unidade) e antes de número. Aspas de verdade ("disse "18 de março"") continuam aspas.
+- **Página em branco no fim:** sem interponto, o <P> no fim do arquivo não deixa página vazia (o Braille Fácil não a imprime). Com interponto ela fica (é o verso). Isso muda também o número de páginas da parte e o começo da parte seguinte.
 
 ## Menus e barra de ferramentas
 
 - **Barra de menus:** Arquivo, Editar, Configurar, Revisão e Ajuda. O logo e o nome Braúna ficam à esquerda, da altura das duas linhas (menus e ferramentas).
 - **Editar:** desfazer, recortar, copiar, colar, localizar, substituir, selecionar tudo, os trechos sem ajuste e com recuo, centrar, minúscula/MAIÚSCULA, MAIÚSCULA/minúscula, Texto para Tabela (a refazer) e o submenu **Inserir**: símbolos especiais, página em tinta, anotação, delimitador informático, parênteses auxiliares (?*), nota de transcrição, peça orientação, quadrinhos, separador de textos e variante tipográfica.
 - **Configurar:** inclui a **Codificação** (braille unificado ou antigo), que saiu da barra.
-- **Revisão:** o verificador ortográfico e o dicionário (a repensar).
+- **Revisão:** Revisar o livro, Menções de página, Gravar quebras forçadas e Ligar sumário aos títulos. A ortografia entra na própria revisão do livro (ERRO-24 e AVISO-29); o item "Verificador ortográfico" saiu do menu (10/12) e o dicionário da pessoa (ligar/desligar, importar, exportar) abre pelo botão "Meu dicionário…" da janela da revisão.
 - **Ajuda:** Tabela de caracteres, Consultar grafias e Sobre o Braúna (02/12: saíram os itens de atualização). Consultar grafias é uma janela não modal com as 6 grafias (NT, GBP, CMU, Química, Informática e Tabela de Símbolos) e busca por tópico, sem acento. Os dados ficam em `grafias_dados.js`, gerado por `node gerar_grafias.mjs` a partir dos JSON em `D:\teste braúna\grafias`; os pontos que o levantamento achou errados nos JSON aparecem marcados “conferir”.
 - **Barra de ferramentas (uma linha só):** centralizar e alinhar à esquerda, B e I, e os códigos `<P>`, R±, F±, S± e I±.
 - **Saíram:** o menu Gráficos inteiro; de Utilitários, alto-relevo, macro-processador, retoques em braille, conversões DOS/Windows, eliminar formatações e folhear anotações. Os comandos de gráfico que já estão num texto (`<G ...>`) continuam sendo lidos pela paginação.
@@ -185,3 +221,40 @@ A tinta gerada foi comparada linha a linha com o .docx revisado pela produção,
 - O Braúna só grava no texto caracteres do windows-1252: os símbolos que ele insere são códigos do Braille Fácil (o marcador é `õo`; o ● só aparece no .docx da tinta). O que vier fora disso em texto colado do Word ou de sites (→, ≥, o sinal de menos tipográfico, emoji) é gravado como "?", e um aviso diz qual caractere e em que linha.
 - O .docx da tinta não muda: ele é XML em UTF-8 e não é aberto no Braille Fácil.
 - Os relatórios (revisão e tinta) continuam em UTF-8: são para ler, não para o Braille Fácil.
+- **Salvar grava no próprio arquivo aberto** (`arquivos.js`, 09/12) no Chrome e no Edge: o Abrir guarda o acesso ao arquivo, e a primeira gravação pede licença ao navegador. O acesso fica guardado no navegador (IndexedDB) e vale depois de recarregar a página. Texto que não veio de um arquivo pergunta onde gravar; Salvar como sempre pergunta. Salvar todas as partes grava cada parte no seu arquivo. No Safari e no Firefox, que não dão esse acesso, o Salvar continua baixando o arquivo.
+
+## Coleção Comeback (inglês, 10/12)
+
+Comparada com o PDF do fornecedor (3 partes, 381 páginas): 264 páginas idênticas, 21 só de tipografia, 15 só de quebra de linha. O que mudou no Braúna:
+
+- **Grifo no meio da palavra** (`*dis*honest`, `*un*friendly`, `reli*able*`, `fear*ful*`): sai grifado só o pedaço, sem o espaço que antes era posto depois do `*` (e sem conferência). O espaço continua quando o grifado tem mais de 3 letras (`*legislação*trabalhista`).
+- **Grifo de várias palavras com `*` antes da última** (`*site de *penpals*`): o `*` do meio sai da tinta, e o trecho vai para a conferência.
+- **Sinal mostrado em celas** na explicação dos sinais (`Maiúscula: (6) éý`): o `é…` depois dos pontos sai como está, como o fornecedor faz. Os pontos entre os parênteses antigos (`ê#f#fã`, `ê6#bcfã`) saem `(66)`, `(6236)`.
+- **Acento estrangeiro:** `tr?es-ch?ere` sai `très-chère`; o `?` colado numa letra e numa vogal deixou de abrir os parênteses auxiliares (estragava a nota `(**)`).
+- **Transcrição fonética** (`¬í'mer'id¬í`): as barras saem (`/'mer'id/`), mas os símbolos fonéticos de dentro não têm tabela e vão para a conferência.
+- **Outros:** `–` colado na palavra depois de espaço (`: –At six`) → `—`; `‘` do Word entre letras (`It‘s`) → `’`; `~&` → `&`; o primeiro `l` do fechamento com um espaço a menos também vira a barra.
+- **Ficou como está:** aspas retas digitadas no texto. As diferenças de quebra de linha com o PDF da Comeback não são do Braúna: ver a seção seguinte.
+- **Revisão:** AVISO-33, código para conferir na tinta (número digitado com # e letras, trema separado, transcrição fonética, versus entre medidas): os mesmos trechos da conferência da tinta, um por linha e fora do desenho. O grifo de várias palavras entra no AVISO-31.
+
+## Confiança da tinta (10/12)
+
+**Como se mede:** a tinta de cada livro é digitada de novo no tradutor do Braúna e comparada, palavra a palavra, com o braille do livro (quem confere é o braille, não uma das tintas). Ficam de fora os desenhos (`<F->`), em que o fornecedor deixa o código cru e o Braúna desenha. Conta à parte a palavra com código do Braille Fácil cru na tinta (`:o`, `$"`, `{no`...), que volta ao braille igual mas está errada na tinta. Confiança = (palavras fiéis − palavras com código cru) / palavras do braille.
+
+| Coleção | Palavras | Braúna | Fornecedor | Erros só do Braúna | Erros só do fornecedor |
+|---|---|---|---|---|---|
+| Comeback (3 partes) | 34.817 | 99,32% | 99,24% | 6 | 36 |
+| Ápis História 4 (5) | 46.717 | 99,50% | 99,03% | 12 | 223 |
+| Ápis EDM 3-5 (3) | 23.286 | 99,20% | 98,01% | 10 | 155 |
+| Ápis Arte 3 (4) | 36.875 | 99,36% | 98,63% | 5 | 238 |
+| **Total (15 partes)** | **141.695** | **99,37%** | **98,81%** | **33** | **652** |
+
+As 837 palavras que nenhuma das duas acerta são limite da própria medida (moldura de quadro, translineação de endereço, sinais mostrados em celas). Os 33 "erros só do Braúna" foram olhados um a um: são escolhas de propósito (o separador `::õo::õo::`, a legenda em celas do desenho, as barras da transcrição fonética, o espaço em `*legislação*trabalhista`) ou efeito da medida (grifo que passa de uma linha para outra, palavra partida entre duas páginas); nenhum é texto trocado. Os do fornecedor: setas da fonte Symbol que saem quebradas, maiúscula e grifo perdidos, hífen trocado por travessão entre números, código cru. O fornecedor é o método antigo (a macro BrailleTinta sobre o arquivo do Braille Fácil, com revisão manual).
+
+## Quebra de linha igual à do BF (10/12)
+
+A conferência dos livros é feita no Braille Fácil, então cada linha e cada página do Braúna têm de sair iguais às do BF. A referência confiável é a saída formatada do próprio BF: os `.docm` do Ápis e os `OK.docx` do Araribá trazem as linhas do braille com recuo e o cabeçalho de cada página (`29  ám hist 4 ef  71`).
+
+- **Ápis (12 partes) e Araribá Arte 6 (2 partes):** 26.287 linhas do BF, 5.491 delas terminadas em hífen, e 519 páginas. Todas as linhas de texto têm a mesma quebra e a mesma hifenização no Braúna. Das 519 páginas, 506 começam na mesma linha de texto; as outras 13 começam com separador, quadro ou desenho (que a tinta não reproduz como linha), e a página seguinte começa igual, então nada se deslocou. As linhas que a conta não pareou foram olhadas uma a uma: a quebra é igual e a diferença está no texto da tinta (× nas medidas, aspas, a lista de símbolos e o sumário, que a tinta do fornecedor arruma com tabulação).
+- **Regra desfeita:** a nota de transcrição (`_`[`) no começo da linha do texto, depois de frase terminada, abria linha nova (regra tirada do PDF da Comeback, mais cedo neste dia). Na saída do BF ela segue na mesma linha (`(BA), em 2016. [Fotogra-`, 9 casos no Araribá), e o Braúna voltou a fazer assim.
+- **O PDF da Comeback não serve de referência de quebra:** foi gerado de uma versão anterior do txt e tem linhas arrumadas à mão. No txt atual há quebras forçadas que o PDF não tem (`*next to the` / `  hotel*.`, onde o PDF ainda mostra `ho-tel`) e parágrafos novos que o PDF junta (` _`[Imagem. Duas pessoas` começa com espaço, e o PDF mostra `/optimistic. [Imagem. Duas`). Há também linhas de 35 a 40 celas, que não cabem no braille (`Descrevendo relações por meio do 's`, `grau de   intimidade`), feitas para tirar o hífen da tinta.
+- **Onde a regra da equipe pede outra quebra** (letra sozinha junto do hífen, hífen na última linha da página), o Braúna não muda o corte em silêncio: grava a quebra forçada no txt (quebras.js), e o BF abre igual.

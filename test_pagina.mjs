@@ -209,7 +209,11 @@ const paginasDe = (linhas) => formatar(linhas, { ...opcoes, colunasPadrao: 20, l
 const cabecas = (linhas) => paginasDe(linhas).linhas.filter((linha) => linha.cabecalho).map((linha) => linha.texto.trim());
 if (paginasDe(["<P>", "texto"]).paginas !== 2 || cabecas(["<P>", "texto"]).join() !== "#a,#b") throw new Error("<P> no início");
 if (cabecas(["texto", "<P>", "<P>", "mais"]).join() !== "#a,#b,#c") throw new Error("<P><P> sem página vazia");
-if (paginasDe(["texto", "<P>"]).paginas !== 2) throw new Error("<P> no fim");
+// O <P> no fim deixa a página vazia só com interponto (é o verso); sem interponto o BF não a
+// imprime (os editores, 10/12/2026).
+if (formatar(["texto", "<P>"], { ...opcoes, colunasPadrao: 20, linhasPadrao: 6, interponto: true }, true).paginas !== 2) throw new Error("<P> no fim, com interponto");
+if (formatar(["texto", "<P>"], { ...opcoes, colunasPadrao: 20, linhasPadrao: 6, interponto: null }, true).paginas !== 1) throw new Error("<P> no fim, sem interponto");
+if (formatar(["texto", "<P>", "<P>", "mais", "<P>"], { ...opcoes, colunasPadrao: 20, linhasPadrao: 6, interponto: null }, true).paginas !== 3) throw new Error("<P> no fim sem interponto: só a última sai");
 if (paginasDe(["<T->", "a", "<P>", "<P>", "b"]).paginas !== 3) throw new Error("página vazia sem cabeçalho");
 if (paginasDe(["<T+3>", "a"]).paginas !== 1 || cabecas(["<T+3>", "a"]).join() !== "#c") throw new Error("<T+3> no início");
 
@@ -276,6 +280,17 @@ if (fixaComBranco.length !== 3 || fixaComBranco[1].trim() !== "") throw new Erro
     .filter((linha) => linha.tipo === "tinta" && !linha.cabecalho).map((linha) => linha.texto);
   const composta = tintaDe(["vamos ao guarda-", "chuva novo"], 18);
   if (composta.join("|") !== "vamos ao guarda-|chuva novo") throw new Error(`quebra depois do hífen: ${JSON.stringify(composta)}`);
+}
+
+// Nota de transcrição no começo da linha do texto, depois de frase terminada: segue na mesma
+// linha do braille, como na saída do BF (Araribá Arte 6: "(BA), em 2016. [Fotogra-").
+{
+  const tintaDe = (linhas) => formatar(linhas, { ...opcoes, colunasPadrao: 34, linhasPadrao: 8 }, true).linhas
+    .filter((linha) => linha.tipo === "tinta" && !linha.cabecalho).map((linha) => linha.texto.trim());
+  const nota = tintaDe(["Good morning! ", "_`[Imagem. Pessoa._`]"]);
+  if (nota.length !== 1) throw new Error(`nota de transcrição: ${JSON.stringify(nota)}`);
+  const lacuna = tintaDe(["at the ...... ", "_`[Imagem. Pessoa._`]"]);
+  if (lacuna.length !== 1) throw new Error(`nota depois da lacuna: ${JSON.stringify(lacuna)}`);
 }
 
 console.log("ok", junto[0], silabas.join(" / "), paragrafo[0], faixa);

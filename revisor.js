@@ -11,12 +11,12 @@
 //   aviso  pode estar certo; é para alguém conferir.
 
 import { classificar } from "./comandos.js?edicao=30";
-import { enderecosCortados, formatar, quebrasRuins } from "./pagina.js?edicao=43";
+import { enderecosCortados, formatar, quebrasRuins } from "./pagina.js?edicao=46";
 import { montarFaixas } from "./faixas.js?edicao=40";
-import { LISTA_DE_SIMBOLOS } from "./tinta.js?edicao=23";
-import { tituloDaParte } from "./partes.js?edicao=1";
-import { quebrasGravadas, quebraSobrando } from "./quebras.js?edicao=1";
-import { lerEntradas, titulosAncorados } from "./sumario.js?edicao=1";
+import { LISTA_DE_SIMBOLOS, conferenciasDosCodigos, parearGrifos } from "./tinta.js?edicao=33";
+import { tituloDaParte } from "./partes.js?edicao=2";
+import { quebrasGravadas, quebraSobrando } from "./quebras.js?edicao=4";
+import { lerEntradas, titulosAncorados } from "./sumario.js?edicao=2";
 import { palavrasForaDoDicionario, palavrasPartidas } from "./ortografia.js?edicao=4";
 
 // ── Catálogo ────────────────────────────────────────────────────────────────────────────────
@@ -44,6 +44,8 @@ export const REGRAS = {
   "ERRO-22": { gravidade: "erro", titulo: "Chave digitada sem o sinal simples", explicacao: "No texto, { é o sinal de maiúscula e } é o grau. A chave de conjunto se digita `{ … `}: N=`{0, 1, 2`}." },
   "ERRO-23": { gravidade: "erro", titulo: "Endereço eletrônico separado com hífen", explicacao: "O endereço (site ou e-mail) não coube na linha e a formatação automática o separou com hífen, como se fosse palavra. Quebre o endereço à mão, com ~ no fim da linha, num ponto como / ou . (a linha de baixo começa com dois espaços)." },
   "ERRO-24": { gravidade: "erro", titulo: "Palavra partida por um espaço", explicacao: "Um espaço no meio da palavra (\"lumi nosos\", \"go verno\"), quase sempre sobra da hifenização do PDF. O espaço vai para o braille e a palavra sai partida. Pode estar no fim da linha: o BF junta a linha seguinte com um espaço." },
+  "ERRO-25": { gravidade: "erro", titulo: "Entrada do sumário maior que a linha", explicacao: "A entrada não coube numa linha braille: o número da página foi sozinho para a linha de baixo. Tire pontos do pontilhado (ou passe o título para duas linhas)." },
+  "ERRO-26": { gravidade: "erro", titulo: "Lado do quadro fora do lugar no braille", explicacao: "No braille, a linha de dentro do quadro não tem o mesmo número de celas que a moldura: o lado direito (_) não fica embaixo do canto. O sinal de maiúscula, de número e outros sinais braille ocupam cela; ajuste os espaços antes do _." },
   "AVISO-01": { gravidade: "aviso", titulo: "Tipo de imagem com grafia estranha", explicacao: "A descrição começa pelo tipo de imagem (Fotografia, Ilustração, Mapa...). Parece erro de digitação." },
   "AVISO-02": { gravidade: "aviso", titulo: "Nota que não termina em ponto", explicacao: "No acervo, 97% das notas terminam com ponto antes do fecho _`]." },
   "AVISO-03": { gravidade: "aviso", titulo: "Recuo de 3 a 9 espaços", explicacao: "Fora de <F->, o parágrafo tem recuo de 2 espaços; com 3 a 9, o programa reduz para 2. Provavelmente digitação." },
@@ -71,6 +73,10 @@ export const REGRAS = {
   "AVISO-27": { gravidade: "aviso", titulo: "Sumário sem âncora", explicacao: "Entradas do sumário sem a âncora <*** sumário S… ***> não têm o número acertado sozinho. Use Revisão > Ligar sumário aos títulos." },
   "AVISO-28": { gravidade: "aviso", titulo: "Âncora do sumário sem par", explicacao: "A entrada aponta para um título (<*** título S… ***>) que não está em nenhuma das partes abertas." },
   "AVISO-29": { gravidade: "aviso", titulo: "Palavra fora do dicionário", explicacao: "O verificador ortográfico não conhece a palavra. Pode ser erro de digitação ou palavra que falta no dicionário (termo técnico, palavra nova). Se estiver certa: Ignorar neste livro, ou Pôr no meu dicionário. Nomes com maiúscula no meio da frase, siglas, grifo e trechos em inglês não são conferidos." },
+  "AVISO-30": { gravidade: "aviso", titulo: "Traço do Word entre números", explicacao: "O “–” ou “—” colado do Word vira travessão (⠤⠤) no braille. Entre números, como sinal de menos ou intervalo, digite o hífen (-)." },
+  "AVISO-31": { gravidade: "aviso", titulo: "Grifo para conferir", explicacao: "Asterisco do grifo sem par, com espaço antes do que fecha, ou colado no meio da palavra. No braille o sinal de grifo fica onde está; confira se abre e fecha no lugar certo." },
+  "AVISO-32": { gravidade: "aviso", titulo: "Palavra repetida", explicacao: "A mesma palavra duas vezes seguidas (\"dentro dentro\")." },
+  "AVISO-33": { gravidade: "aviso", titulo: "Código para conferir na tinta", explicacao: "Código do braille que a tinta converte por suposição: número digitado com # e letras, trema separado da vogal, transcrição fonética, versus entre medidas, ponto entre algarismos com '. O mesmo trecho vai para a conferência no relatório da tinta." },
   "PAGINACAO": { gravidade: "aviso", titulo: "Aviso da paginação", explicacao: "Mensagem do próprio paginador." },
 };
 
@@ -154,7 +160,10 @@ export function revisar(linhas, opcoes = {}, extras = {}) {
     });
   };
 
-  revisarTexto(linhas, colunas, apontar, extras);
+  // Sem interponto não há verso: o texto, a parte, a unidade e o capítulo podem começar em
+  // página par.
+  const comInterponto = opcoes.interponto === true;
+  revisarTexto(linhas, colunas, apontar, { ...extras, comInterponto });
   for (const achada of palavrasPartidas(linhas, extras.ortografia)) {
     const quebra = achada.linhaFim !== achada.linha ? ` (o resto está no começo da linha ${achada.linhaFim + 1})` : "";
     apontar("ERRO-24", achada.linha, achada.de, achada.ate, `Junte: ${achada.junta}.`, `"${achada.par}"${quebra}.`);
@@ -167,7 +176,9 @@ export function revisar(linhas, opcoes = {}, extras = {}) {
       apontar("AVISO-29", achada.linha, achada.de, achada.ate, sugestao, `"${achada.palavra}"`, { palavra: achada.palavra, sugestoes: achada.sugestoes });
     }
   }
-  revisarPaginas(linhas, faixas, paginacao, apontar, extras);
+  revisarPaginas(linhas, faixas, paginacao, apontar, { ...extras, comInterponto });
+  revisarMolduras(linhas, faixas, apontar);
+  revisarGrifos(linhas, apontar);
   for (const aviso of paginacao.avisos || []) {
     const linha = Number.isInteger(aviso.linha) ? aviso.linha : 0;
     apontar("PAGINACAO", linha, 0, 0, null, aviso.texto);
@@ -226,7 +237,7 @@ function revisarTexto(linhas, colunas, apontar, extras) {
           if (!comando.romano) {
             antesDoTexto = false;
             listaDeSimbolos = false;
-            if (comando.numero % 2 === 0) apontar("ERRO-07", numero, 0, linha.length, `Use <T+${comando.numero + 1}> (ímpar) ou confira a última página da parte anterior.`);
+            if (extras.comInterponto && comando.numero % 2 === 0) apontar("ERRO-07", numero, 0, linha.length, `Use <T+${comando.numero + 1}> (ímpar) ou confira a última página da parte anterior.`);
           }
         }
       }
@@ -377,6 +388,18 @@ function revisarLinha(linha, numero, { recuo, lead, preTexto }, apontar, linhas)
     });
     if (parecida) apontar("AVISO-01", numero, marca.index + 3, marca.index + 3 + marca[0].length - 3, `Troque "${palavra}" por "${parecida}".`);
   }
+  // AVISO-32: palavra repetida ("dentro dentro"); "que que" e "se se" também
+  if (!linha.startsWith("<")) {
+    for (const marca of linha.matchAll(/(?<![\p{L}{])(\p{L}{2,})\s+\1(?!\p{L})/giu)) {
+      if (/^(\p{L})\1*$/u.test(marca[1])) continue;
+      apontar("AVISO-32", numero, marca.index, marca.index + marca[0].length, `Tire um “${marca[1]}”.`);
+    }
+  }
+  // AVISO-30: "654–120": o traço do Word entre algarismos vira travessão no braille
+  for (const marca of linha.matchAll(/\d\s?[–—]\s?\d/g)) {
+    const traco = marca.index + marca[0].search(/[–—]/);
+    apontar("AVISO-30", numero, traco, traco + 1, "Troque por -.");
+  }
   // AVISO-02: nota que não termina em ponto
   for (const marca of linha.matchAll(/([^.!?"”'\s])\s*_`\]/g)) {
     apontar("AVISO-02", numero, marca.index, marca.index + marca[0].length);
@@ -498,6 +521,64 @@ function revisarListaDeSimbolos(linha, numero, apontar) {
 
 // ── Regras sobre a paginação ────────────────────────────────────────────────────────────────
 
+// ERRO-26: quadro (<F->) em que a linha de conteúdo, no braille, não tem o tamanho da moldura.
+// No texto, "lAntepassado _" e "!::::::::::::ÿ" têm 14 caracteres, mas no braille a linha de
+// dentro tem 15 celas (o sinal de maiúscula), e o lado direito fica uma cela para fora.
+const MOLDURA = /^\s*[!hr][:ÿjw]*[ÿjw]\s*$/;
+const CONTEUDO_DE_QUADRO = /^\s*l.*_\s*$/;
+function revisarMolduras(linhas, faixas, apontar) {
+  const celas = new Map();
+  for (const faixa of faixas) {
+    if (faixa.tipo !== "texto" || faixa.linha == null || celas.has(faixa.linha)) continue;
+    const lista = faixa.braille || [];
+    let fim = lista.length;
+    while (fim > 0 && lista[fim - 1].tipo === "espaco") fim -= 1;
+    celas.set(faixa.linha, fim);
+  }
+  let fixa = false;
+  for (let numero = 0; numero < linhas.length; numero += 1) {
+    const linha = linhas[numero];
+    if (/^<f-\s*>/i.test(linha.trim())) fixa = true;
+    else if (/^<f\+\s*>/i.test(linha.trim())) fixa = false;
+    if (!fixa || !CONTEUDO_DE_QUADRO.test(linha) || !celas.has(numero)) continue;
+    const vizinha = [numero - 1, numero + 1].find((outra) => MOLDURA.test(linhas[outra] || "") && celas.has(outra) && linhas[outra].trimEnd().length === linha.trimEnd().length);
+    if (vizinha == null) continue;
+    const dentro = celas.get(numero);
+    const moldura = celas.get(vizinha);
+    if (dentro !== moldura) {
+      const lado = linha.lastIndexOf("_");
+      apontar("ERRO-26", numero, lado, lado + 1,
+        dentro > moldura ? `Tire ${dentro - moldura} espaço(s) antes do _.` : `Acrescente ${moldura - dentro} espaço(s) antes do _.`,
+        `No braille, a linha tem ${dentro} celas e a moldura ${moldura}.`);
+    }
+  }
+}
+
+// AVISO-31: o mesmo pareamento de grifo da tinta; o que ela manda para a conferência, a revisão
+// aponta no texto (o braille sai com o sinal de grifo onde o "*" está).
+function revisarGrifos(linhas, apontar) {
+  const fixas = [];
+  let fixa = false;
+  for (const linha of linhas) {
+    if (/^<f-\s*>/i.test(linha.trim())) fixa = true;
+    else if (/^<f\+\s*>/i.test(linha.trim())) fixa = false;
+    fixas.push(fixa);
+  }
+  for (const aviso of parearGrifos(linhas, fixas).avisos) {
+    // Entrada da lista de símbolos ("é*  asterisco", "? *  abre e fecha parênteses").
+    if (/^\s*\S{1,4}(?: \S{1,4})?\s{2,}\p{L}/u.test(linhas[aviso.linha] || "")) continue;
+    apontar("AVISO-31", aviso.linha, aviso.coluna, aviso.coluna + 1, null, aviso.texto);
+  }
+  // AVISO-33: os códigos que a tinta converte e manda para a conferência. Um por linha, e fora
+  // do desenho (<F->), onde "#a #b #c" são os rótulos da grade.
+  const apontadas = new Set();
+  for (const aviso of conferenciasDosCodigos(linhas, fixas)) {
+    if (fixas[aviso.linha] || apontadas.has(aviso.linha)) continue;
+    apontadas.add(aviso.linha);
+    apontar("AVISO-33", aviso.linha, aviso.coluna, aviso.coluna + 1, null, aviso.texto);
+  }
+}
+
 function revisarPaginas(linhas, faixas, paginacao, apontar, extras = {}) {
   const porPagina = new Map();
   for (const faixa of faixas) {
@@ -551,7 +632,7 @@ function revisarPaginas(linhas, faixas, paginacao, apontar, extras = {}) {
       const mesmoTitulo = anterior && anterior.centro;
       if (posicao > 0 && !mesmoTitulo) {
         apontar("AVISO-05", faixa.linha, 0, 0, "Comece a unidade/capítulo numa página nova (<P>).", "Começa no meio da página.");
-      } else if (!ehRomano(indice) && numeroDa(indice) % 2 === 0) {
+      } else if (extras.comInterponto && !ehRomano(indice) && numeroDa(indice) % 2 === 0) {
         apontar("AVISO-05", faixa.linha, 0, 0, "Deixe o verso em branco (mais um <P>) para começar na página ímpar.", `Começa na página ${numeroDa(indice)} (par).`);
       }
     });
@@ -605,6 +686,17 @@ function revisarQuebras(linhas, paginacao, apontar) {
 
 // ERRO-06: o sumário com a página braille onde o título realmente está.
 function revisarSumario(linhas, textos, paginacao, apontar, extras = {}) {
+  // ERRO-25: a linha da entrada virou duas no braille (o número foi para a linha de baixo).
+  // Vale com ou sem numeração de página.
+  for (let numero = 0; numero < linhas.length; numero += 1) {
+    const m = linhas[numero].match(/^(.*?\S)\s*:{3,}\s*(\d{1,4})\s*$/);
+    if (!m || linhas[numero].startsWith("<")) continue;
+    if (textos.filter((faixa) => faixa.linha === numero).length > 1) {
+      const pontos = linhas[numero].match(/:{3,}/);
+      apontar("ERRO-25", numero, pontos ? pontos.index : 0, linhas[numero].length,
+        "Tire pontos do pontilhado até a entrada caber numa linha.", `“${m[1].trim().slice(0, 40)}”: o número ${m[2]} ficou sozinho na linha de baixo.`);
+    }
+  }
   const rotulos = (paginacao.estrutura || []).map((pagina) => pagina.numeroTexto);
   const numeros = rotulos.map((rotulo) => (/^\d+$/.test(rotulo || "") ? Number(rotulo) : null));
   const validos = numeros.filter((valor) => valor != null);

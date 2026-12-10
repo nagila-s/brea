@@ -1,9 +1,9 @@
 // Partes do livro abertas juntas, em abas. Aqui fica só a conta, sem tela, para os testes:
 // a ordem das partes, a página onde cada uma começa e o título do cabeçalho.
 //
-// Cada parte (menos a primeira) começa com <t+N>: N é a primeira página do texto, que tem de
-// ser ímpar (face A). Ela vem depois da última página da parte anterior: +1 se a última for
-// par, +2 se for ímpar (a face B dela fica em branco).
+// Cada parte (menos a primeira) começa com <t+N>: N é a primeira página do texto. Com
+// interponto, N tem de ser ímpar (face A): +1 se a última página da parte anterior for par, +2
+// se for ímpar (a face B dela fica em branco). Sem interponto, é sempre a página seguinte.
 
 // O número da parte no nome do arquivo: "ACMat7 - Parte 3.txt", "Ciências 7_parte 6.txt".
 export function numeroDaParte(nome) {
@@ -32,7 +32,8 @@ export function ultimaPagina(estrutura) {
   return null;
 }
 
-export function inicioDepois(ultima) {
+export function inicioDepois(ultima, interponto = true) {
+  if (!interponto) return ultima + 1;
   return ultima % 2 ? ultima + 2 : ultima + 1;
 }
 
@@ -59,8 +60,9 @@ export function ajustarInicio(texto, numero) {
 // Trocar o N só desloca a numeração da parte, então a última página anda junto.
 // Devolve os textos (os que não mudaram são os mesmos), as trocas feitas e as últimas páginas.
 // `numeros[i]`: o número da parte i (do nome do arquivo); onde falta uma parte entre duas
-// abertas, a conta não atravessa o buraco.
-export function numerarPartes(textos, paginar, ultimas = [], numeros = []) {
+// abertas, a conta não atravessa o buraco. `interpontos[i]`: false quando a parte i não tem
+// interponto (começa logo depois da anterior, em página par ou ímpar).
+export function numerarPartes(textos, paginar, ultimas = [], numeros = [], interpontos = []) {
   const saida = [...textos];
   const conhecidas = textos.map((_, indice) => ultimas[indice] ?? null);
   const ultimaDe = (indice) => {
@@ -72,7 +74,7 @@ export function numerarPartes(textos, paginar, ultimas = [], numeros = []) {
     if (numeros[indice] != null && numeros[indice - 1] != null && numeros[indice] !== numeros[indice - 1] + 1) continue;
     const anterior = ultimaDe(indice - 1);
     if (anterior == null) continue;
-    const ajuste = ajustarInicio(saida[indice], inicioDepois(anterior));
+    const ajuste = ajustarInicio(saida[indice], inicioDepois(anterior, interpontos[indice] !== false));
     if (!ajuste) continue;
     saida[indice] = ajuste.texto;
     trocas.push({ indice, linha: ajuste.linha, de: ajuste.de, para: ajuste.para });

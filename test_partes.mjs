@@ -19,6 +19,7 @@ igual("última numerada", ultimaPagina([{ numero: 1, romano: true }, { numero: 7
 igual("só romanas", ultimaPagina([{ numero: 1, romano: true }]), null);
 igual("depois de par", inicioDepois(64), 65);
 igual("depois de ímpar", inicioDepois(65), 67);
+igual("sem interponto, depois de ímpar", inicioDepois(65, false), 66);
 
 igual("ajusta", ajustarInicio("<t*1>\nrosto\n<t+33>\nTexto.", 35), { texto: "<t*1>\nrosto\n<t+35>\nTexto.", linha: 2, de: 33, para: 35 });
 igual("já certo", ajustarInicio("<t+35>\nTexto.", 35), null);
@@ -37,6 +38,8 @@ igual("trocas", conta.trocas, [{ indice: 2, linha: 0, de: 41, para: 43 }]);
 igual("texto trocado", conta.textos[2], "<t+43>\npaginas 5");
 igual("mesmo texto", conta.textos[1] === textos[1], true);
 igual("últimas", conta.ultimas, [30, 41, null]);
+// Sem interponto, a parte 3 começa logo em 42 (par).
+igual("sem interponto", numerarPartes(textos, paginar, [], [], [true, false, false]).trocas, [{ indice: 2, linha: 0, de: 41, para: 42 }]);
 
 // A parte 1 cresceu: a 2 desloca e a 3 anda junto, sem paginar a 2 de novo.
 let paginadas = 0;

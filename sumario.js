@@ -56,6 +56,8 @@ function lerEntradas(linhas) {
       primeira,
       titulo,
       declarada: Number(m[5]),
+      // Sumário ainda por fazer: o número vem zerado (000).
+      vazia: /^0+$/.test(m[5]),
       id: marca?.tipo === "sumário" ? marca.id : null,
     });
   }
@@ -114,6 +116,8 @@ function inserir(textos, insercoes) {
 // sumário. Entre os candidatos, fica o que está na página que o sumário declara (ou o mais
 // perto dela). A ligação só é feita quando ela confirma o que o sumário diz (mesma página) ou
 // quando há um candidato só, a até 3 páginas; as outras ficam soltas, para a pessoa conferir.
+// Num sumário feito do zero, com as páginas zeradas (000), vale a ordem: cada entrada fica com
+// o primeiro título igual depois do da entrada anterior.
 //   textos: [linhas da parte 1, linhas da parte 2, ...]
 //   paginar(linhas) → estrutura (pagina.js)
 function ligarSumario(textos, paginar) {
@@ -160,14 +164,18 @@ function ligarSumario(textos, paginar) {
     if (chave.length >= 4) {
       for (let k = desde; k < alvos.length && candidatos.length < 6; k += 1) if (alvos[k].chave.startsWith(chave)) candidatos.push(k);
     }
+    // Entrada zerada (000): sem página para comparar, fica o primeiro título igual depois do
+    // anterior, na ordem do livro.
     const distancia = (k) => Math.abs(alvos[k].pagina - entrada.declarada);
-    const melhor = candidatos.length ? candidatos.reduce((a, b) => (distancia(b) < distancia(a) ? b : a)) : -1;
+    const melhor = !candidatos.length ? -1
+      : entrada.vazia ? candidatos[0]
+        : candidatos.reduce((a, b) => (distancia(b) < distancia(a) ? b : a));
     if (melhor >= 0) ponteiro = melhor + 1;
     if (entrada.id != null) continue;
     const alvo = alvos[melhor];
     // Página diferente da declarada só liga com candidato único e perto (erro de digitação ou
     // sumário feito antes de uma mudança pequena); longe, quase sempre é outro título igual.
-    if (!alvo || (alvo.pagina !== entrada.declarada && (candidatos.length > 1 || Math.abs(alvo.pagina - entrada.declarada) > 3))) {
+    if (!alvo || (!entrada.vazia && alvo.pagina !== entrada.declarada && (candidatos.length > 1 || Math.abs(alvo.pagina - entrada.declarada) > 3))) {
       soltas.push({ parte: entrada.parte, linha: entrada.linha, titulo: entrada.titulo, declarada: entrada.declarada, sugestao: alvo ? alvo.pagina : null });
       continue;
     }

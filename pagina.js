@@ -437,7 +437,9 @@ function montarSegmentos(linhas, opcoes, avisos = []) {
         return [todo[0], todo[1], ...todo.slice(lead)];
       }));
     } else if (texto.startsWith("•")) {
-      // 0x95 (•) no início também abre parágrafo novo.
+      // 0x95 (•) no início também abre parágrafo novo. A nota de transcrição (_`[) no começo da
+      // linha do texto não abre: na saída do BF (Araribá Arte 6, 10/12) ela segue na linha de
+      // cima ("(BA), em 2016. [Fotogra-"), mesmo depois de frase terminada.
       fecharFluxo();
       fluxo.push(parte(texto, indice, mapa));
     } else fluxo.push(parte(texto, indice, mapa));
@@ -800,6 +802,13 @@ function formatar(linhas, opcoes, tinta, { semVista = false } = {}) {
     while (paginas.length > 1) {
       const ultima = paginas[paginas.length - 1];
       if (ultima.motivo !== "automatica" || ultima.manter || !ultima.corpo.every((item) => item.vazia)) break;
+      paginas.pop();
+    }
+    // Sem interponto, o <P> no fim do arquivo não deixa página vazia: o Braille Fácil não a
+    // imprime (os editores, 10/12/2026). Com interponto ela fica (é o verso da folha).
+    while (paginas.length > 1) {
+      const ultima = paginas[paginas.length - 1];
+      if (ultima.interponto === true || ultima.motivo !== "forcada" || !ultima.corpo.every((item) => item.vazia)) break;
       paginas.pop();
     }
     if (!paginas.length) {

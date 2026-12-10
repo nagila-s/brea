@@ -6,7 +6,7 @@
 // antes; quem chama confere com `mesmoBraille`.
 
 import { classificar, preparar } from "./comandos.js?edicao=30";
-import { formatar } from "./pagina.js?edicao=43";
+import { formatar } from "./pagina.js?edicao=46";
 import { traduzir } from "./motor.js?edicao=28";
 
 // Onde, no texto, começa uma página: a linha e a coluna da primeira letra que foi para ela.

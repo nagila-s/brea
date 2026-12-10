@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Braúna</title>
   <link rel="icon" type="image/svg+xml" href="marca.svg">
-  <link rel="stylesheet" href="estilo.css?edicao=64">
+  <link rel="stylesheet" href="estilo.css?edicao=67">
 </head>
 <body>
   <header class="janela">
@@ -112,8 +112,6 @@
           <hr>
           <button type="button" data-acao="gravar-quebras">Gravar quebras forçadas</button>
           <button type="button" data-acao="ligar-sumario">Ligar sumário aos títulos</button>
-          <hr>
-          <button type="button" data-acao="ortografia-config">Verificador ortográfico</button>
         </div>
       </div>
       <div class="menu-item">
@@ -317,10 +315,12 @@
       <label class="cheque"><input type="radio" name="revisao-filtro" value="todos" checked> Todos</label>
       <label class="cheque"><input type="radio" name="revisao-filtro" value="erro"> Erros</label>
       <label class="cheque"><input type="radio" name="revisao-filtro" value="aviso"> Avisos</label>
+      <label class="cheque"><input type="radio" name="revisao-filtro" value="ignorados"> <span id="revisao-ignorados-rotulo">Ignorados</span></label>
       <select id="revisao-regra" aria-label="Regra"><option value="">Todas as regras</option></select>
     </div>
     <ol id="revisao-lista"></ol>
     <div class="acoes-dialogo">
+      <button type="button" id="revisao-dicionario" class="secundario" title="Liga ou desliga a ortografia na revisão e guarda as palavras que o verificador deve aceitar">Meu dicionário…</button>
       <button type="button" id="revisao-atualizar">Revisar de novo</button>
       <button type="button" id="revisao-salvar">Salvar relatório</button>
       <button type="button" id="revisao-fechar">Fechar</button>
@@ -377,6 +377,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?edicao=100"></script>
+  <script type="module" src="app.js?edicao=114"></script>
 </body>
 </html>

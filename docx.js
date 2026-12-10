@@ -3,7 +3,7 @@
 // entrelinha fixos no próprio arquivo. Também lê de volta o .docx que gravou, para conferir
 // que cada página e cada linha do arquivo batem com o braille.
 
-import { ESTILO, LARGURA_CELA, LARGURA_CELA_VAZIA, larguraNaVerdana, temNaFonte } from "./tinta.js?edicao=23";
+import { ESTILO, LARGURA_DESENHO, celaNaBrailleBrasil, fonteDoCaractere, larguraNaVerdana } from "./tinta.js?edicao=33";
 
 const TWIPS_POR_CM = 1440 / 2.54;
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -14,43 +14,39 @@ function xml(texto) {
 
 // Parte a linha em runs: muda o run quando muda o estilo ou quando o caractere não existe na
 // Verdana (setas, por exemplo), que vai na fonte de símbolos para o Word não escolher outra.
+// A cela braille no texto (código de legenda) vai na Braille Brasil.
 function runsDaLinha(linha) {
+  // Desenho: os pedaços que tinta.js já separou por fonte.
+  if (linha.pedacos) return linha.pedacos.map((pedaco) => ({ texto: pedaco.texto, estilo: 0, pedaco: pedaco.fonte }));
   const runs = [];
-  // Desenho em celas: uma unidade por cela. Celas braille e vazias seguidas vão juntas; cada
-  // rótulo (tinta) é um run, porque o espaçamento que completa a cela depende da letra.
-  if (linha.celas && linha.unidades) {
-    for (const unidade of linha.unidades) {
-      const ultimo = runs[runs.length - 1];
-      if (unidade.tipo !== "tinta" && unidade.tipo !== "caixa" && ultimo && ultimo.unidade === unidade.tipo) ultimo.texto += unidade.c;
-      else runs.push({ texto: unidade.c, estilo: 0, unidade: unidade.tipo, vazia: unidade.tipo === "vazia" });
-    }
-    return runs;
-  }
   for (const parte of linha.partes) {
     if (parte.tab) {
       runs.push({ tab: parte.tab });
       continue;
     }
-    for (const caractere of parte.texto) {
-      // A linha de desenho (moldura, tabela, celas) vai inteira numa fonte só.
-      const simbolo = !linha.mono && !linha.celas && caractere !== " " && !temNaFonte(caractere);
-      // No desenho em celas, a cela vazia é um run à parte, que ganha espaçamento (ver abaixo).
-      const vazia = Boolean(linha.celas) && caractere === "⠀";
+    for (let caractere of parte.texto) {
+      const cela = /[\u2800-\u283f]/.test(caractere);
+      if (cela) caractere = celaNaBrailleBrasil(caractere);
+      const simbolo = cela ? "verdana" : fonteDoCaractere(caractere);
       const ultimo = runs[runs.length - 1];
-      if (ultimo && !ultimo.tab && ultimo.estilo === parte.estilo && ultimo.simbolo === simbolo && ultimo.vazia === vazia) ultimo.texto += caractere;
-      else runs.push({ texto: caractere, estilo: parte.estilo, simbolo, vazia });
+      if (ultimo && !ultimo.tab && ultimo.estilo === parte.estilo && ultimo.simbolo === simbolo && ultimo.cela === cela) ultimo.texto += caractere;
+      else runs.push({ texto: caractere, estilo: parte.estilo, simbolo, cela });
     }
   }
   return runs;
 }
 
+const fonteDoRun = (fonte) => `<w:rFonts w:ascii="${xml(fonte)}" w:hAnsi="${xml(fonte)}" w:cs="${xml(fonte)}" w:eastAsia="${xml(fonte)}"/>`;
+
 function propriedadesDoRun(run, linha, formato) {
   const props = [];
-  if (linha.mono) props.push('<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas" w:eastAsia="Consolas"/>');
-  else if (linha.celas && run.unidade !== "tinta") props.push('<w:rFonts w:ascii="Segoe UI Symbol" w:hAnsi="Segoe UI Symbol" w:cs="Segoe UI Symbol" w:eastAsia="Segoe UI Symbol"/>');
-  else if (run.simbolo) {
-    const fonte = xml(formato.fonteSimbolos);
-    props.push(`<w:rFonts w:ascii="${fonte}" w:hAnsi="${fonte}" w:cs="${fonte}" w:eastAsia="${fonte}"/>`);
+  if (run.pedaco === "celas" || run.cela) props.push(fonteDoRun(formato.fonteCelas));
+  else if (run.pedaco === "desenho") props.push(fonteDoRun(formato.fonteDesenho));
+  else {
+    // Fora da Verdana: o Arial, se tiver o caractere; senão a fonte de símbolos.
+    const fonte = run.pedaco === "verdana" ? fonteDoCaractere(run.texto) : run.simbolo;
+    if (fonte === "arial") props.push(fonteDoRun(formato.fonteArial));
+    else if (fonte === "simbolos") props.push(fonteDoRun(formato.fonteSimbolos));
   }
   // Grifo duplo: só itálico, mesmo dentro de um grifo simples.
   if (run.estilo & ESTILO.italico) props.push("<w:i/><w:iCs/>");
@@ -59,13 +55,9 @@ function propriedadesDoRun(run, linha, formato) {
     props.push("<w:i/><w:iCs/>");
   }
   if (linha.condensar) props.push(`<w:spacing w:val="${-linha.condensar}"/>`);
-  // A cela vazia da Segoe UI Symbol é mais estreita que as outras: o espaçamento completa a
-  // diferença (em vigésimos de ponto), para o desenho em celas não sair torto.
-  if (run.vazia) props.push(`<w:spacing w:val="${Math.round((LARGURA_CELA - LARGURA_CELA_VAZIA) * linha.tamanho * 20)}"/>`);
-  // Rótulo no desenho em celas: a letra (Verdana) completada até a largura da cela braille.
-  if (linha.celas && run.unidade === "tinta") props.push(`<w:spacing w:val="${Math.round((LARGURA_CELA - larguraNaVerdana(run.texto)) * linha.tamanho * 20)}"/>`);
-  // Traço de moldura no desenho em celas: na Segoe UI Symbol mede 0,5; completa até a cela.
-  if (linha.celas && run.unidade === "caixa") props.push(`<w:spacing w:val="${Math.round((LARGURA_CELA - 0.5) * linha.tamanho * 20)}"/>`);
+  // Caractere do desenho que a Verdana Braille não tem: vai na Verdana, completado (em vigésimos
+  // de ponto) até a largura da cela, para o desenho não sair torto.
+  if (run.pedaco === "verdana") props.push(`<w:spacing w:val="${Math.round((LARGURA_DESENHO - larguraNaVerdana(run.texto)) * linha.tamanho * 20)}"/>`);
   if (linha.tamanho !== formato.tamanho) {
     const meio = Math.round(linha.tamanho * 2);
     props.push(`<w:sz w:val="${meio}"/><w:szCs w:val="${meio}"/>`);
@@ -91,7 +83,13 @@ function paragrafo(linha, novaPagina, formato) {
 // Tabela marcada com <*** tabela>: tabela do Word com as linhas de tabela. Cada linha da tabela
 // tem a altura exata das linhas braille que ocupa (moldura incluída), e cada célula um parágrafo
 // por linha braille, para a página continuar com as mesmas linhas do braille.
-function tabelaXml(tabela, entrelinha, formato) {
+// Parágrafo mínimo depois da tabela que termina o documento: o Word exige um parágrafo no fim, e
+// com a altura de uma linha ele poderia abrir uma página em branco. A leitura de volta o pula.
+const FIM_DEPOIS_DA_TABELA = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="2" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+
+// A tabela que abre a página: a quebra vai no primeiro parágrafo da primeira linha (o Word leva a
+// tabela inteira para a página seguinte).
+function tabelaXml(tabela, entrelinha, formato, novaPagina = false) {
   const twips = (pontos) => Math.round(pontos * 20);
   const borda = '<w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="8" w:space="0" w:color="000000"/>'
     + '<w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:right w:val="single" w:sz="8" w:space="0" w:color="000000"/>'
@@ -99,9 +97,9 @@ function tabelaXml(tabela, entrelinha, formato) {
   const total = tabela.larguras.reduce((soma, largura) => soma + twips(largura), 0);
   const meio = Math.round(tabela.tamanho * 2);
   const tamanho = tabela.tamanho !== formato.tamanho ? `<w:rPr><w:sz w:val="${meio}"/><w:szCs w:val="${meio}"/></w:rPr>` : "";
-  const linhas = tabela.linhas.map((linha) => {
+  const linhas = tabela.linhas.map((linha, l) => {
     const celulas = linha.celulas.map((celula, c) => {
-      const paragrafos = celula.map((texto) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>${tamanho}</w:pPr>${texto ? `<w:r>${tamanho}<w:t xml:space="preserve">${xml(texto)}</w:t></w:r>` : ""}</w:p>`);
+      const paragrafos = celula.map((texto, j) => `<w:p><w:pPr>${novaPagina && l === 0 && j === 0 ? "<w:pageBreakBefore/>" : ""}<w:spacing w:before="0" w:after="0"/>${tamanho}</w:pPr>${texto ? `<w:r>${tamanho}<w:t xml:space="preserve">${xml(texto)}</w:t></w:r>` : ""}</w:p>`);
       return `<w:tc><w:tcPr><w:tcW w:w="${twips(tabela.larguras[c])}" w:type="dxa"/></w:tcPr>${paragrafos.join("")}</w:tc>`;
     });
     return `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${twips(linha.linhasBraille * entrelinha)}" w:hRule="exact"/></w:trPr>${celulas.join("")}</w:tr>`;
@@ -116,10 +114,11 @@ function documentoXml(tinta) {
   const corpo = [];
   tinta.paginas.forEach((pagina, indice) => {
     pagina.linhas.forEach((linha, numero) => {
-      if (linha.tabela) corpo.push(tabelaXml(linha.tabela, tinta.entrelinha, formato));
+      if (linha.tabela) corpo.push(tabelaXml(linha.tabela, tinta.entrelinha, formato, indice > 0 && numero === 0));
       else if (!linha.naTabela) corpo.push(paragrafo(linha, indice > 0 && numero === 0, formato));
     });
   });
+  if (corpo.length && corpo[corpo.length - 1].startsWith("<w:tbl>")) corpo.push(FIM_DEPOIS_DA_TABELA);
   const twips = (cm) => Math.round(cm * TWIPS_POR_CM);
   const secao = `<w:sectPr><w:pgSz w:w="${twips(formato.larguraCm)}" w:h="${twips(formato.alturaCm)}"/>`
     + `<w:pgMar w:top="${twips(formato.margemSuperiorCm)}" w:right="${twips(formato.margemDireitaCm)}" `
@@ -281,9 +280,10 @@ export function lerDocx(bytes) {
   const textoDo = (conteudo) => [...conteudo.matchAll(/<w:t[^>]*>(.*?)<\/w:t>/gs)].map((achado) => desfazer(achado[1])).join("");
   const paginas = [];
   for (const [bloco, conteudo] of documento.matchAll(/<w:tbl>.*?<\/w:tbl>|<w:p>(.*?)<\/w:p>/gs)) {
+    if (bloco === FIM_DEPOIS_DA_TABELA) continue;
     if (bloco.startsWith("<w:tbl>")) {
       // Tabela: uma linha por parágrafo das células, as células separadas por " | ".
-      if (!paginas.length) paginas.push([]);
+      if (!paginas.length || bloco.includes("<w:pageBreakBefore/>")) paginas.push([]);
       for (const [, linha] of bloco.matchAll(/<w:tr>(.*?)<\/w:tr>/gs)) {
         const celulas = [...linha.matchAll(/<w:tc>(.*?)<\/w:tc>/gs)].map(([, celula]) => [...celula.matchAll(/<w:p>(.*?)<\/w:p>/gs)].map(([, p]) => textoDo(p)));
         const altura = Math.max(...celulas.map((celula) => celula.length));

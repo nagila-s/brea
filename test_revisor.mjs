@@ -37,6 +37,29 @@ confere("nota minúscula", ["_`[fotografia. Uma casa._`]"], ["ERRO-05"]);
 confere("nota com espaço", ["_`[ Fotografia. Uma casa._`]"], ["ERRO-05"]);
 confere("texto par", ["<t+68>", "Texto."], ["ERRO-07"]);
 confere("texto ímpar", ["<t+69>", "Texto."], [], ["ERRO-07"]);
+// ERRO-25: entrada do sumário que não cabe na linha braille (o número vai sozinho para baixo).
+confere("sumário largo", [" O Brasil das rodovias :::::: 353", " O transporte fluvial ::::::: 356"], ["ERRO-25"]);
+confere("sumário certo", [" O Brasil das rodovias ::::: 353", " O transporte fluvial ::::::: 356"], [], ["ERRO-25"]);
+// ERRO-26: no braille, o sinal de maiúscula ocupa cela e empurra o lado direito do quadro.
+confere("quadro torto", ["<F->", "!::::::::::::ÿ", "lAntepassado _", "h::::::::::::j", "<F+>"], ["ERRO-26"]);
+confere("quadro certo", ["<F->", "!::::::::::::ÿ", "lAntepassado_", "h::::::::::::j", "<F+>"], [], ["ERRO-26"]);
+// AVISO-30: o "–" do Word entre números vira travessão no braille.
+confere("traço do Word na conta", ["calcular 654–120:"], ["AVISO-30"]);
+confere("hífen na conta", ["calcular 654-120:", "brincando – floresta"], [], ["AVISO-30"]);
+// AVISO-31: grifo torto; AVISO-32: palavra repetida.
+confere("grifo com espaço antes do fecho", ["[*Untitled (Four Cats) *], de Saul"], ["AVISO-31"]);
+confere("grifo certo", ["*Untitled (Four Cats)*, de Saul"], [], ["AVISO-31"]);
+confere("palavra repetida", ["  Coloque dentro dentro da caixa."], ["AVISO-32"]);
+confere("sem palavra repetida", ["  Coloque dentro da caixa, dentro."], [], ["AVISO-32"]);
+// AVISO-33: código que a tinta converte por suposição (o mesmo da conferência da tinta).
+confere("transcrição fonética", ["  married ¬í'mer'id¬í"], ["AVISO-33"]);
+confere("grifo de várias palavras", ["  em algum *site de *penpals* ou rede."], ["AVISO-31"]);
+confere("grifo no meio da palavra", ["  honest: *dis*honest e fear*ful*"], [], ["AVISO-31", "AVISO-33"]);
+// Sem interponto não há verso: o texto pode começar em página par.
+{
+  const semInterponto = revisar(["<T->", "<t+68>", "Texto."], { ...opcoes, interponto: null }).ocorrencias.map((item) => item.regra);
+  if (semInterponto.includes("ERRO-07")) falha("texto par sem interponto: não devia apontar ERRO-07", semInterponto);
+}
 confere("parte trocada", ["          Segunda Parte", "Texto.", "h:::: Fim da Segunda Parte"], ["ERRO-08"], [], { nomeArquivo: "Livro - parte 3.txt" });
 confere("parte certa", ["          Terceira Parte", "Texto.", "h:::: Fim da Terceira Parte"], [], ["ERRO-08"], { nomeArquivo: "Livro - parte 3.txt" });
 confere("título de outra parte", ["<t ara mat 6º ano>", "Texto."], ["AVISO-24"], [], { partes: { titulo: "ara mat 7º ano" } });

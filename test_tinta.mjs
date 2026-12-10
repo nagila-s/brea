@@ -55,7 +55,7 @@ const semTitulo = (linhas) => ["<T->", ...linhas];
     ["_`[{o símbolo_`]", "[O símbolo]"],
     ["Outros: .....", "Outros: _____"],
     ["x =... ok", "x =___ ok"],
-    ["conta 3\"4", "conta 3x4"],
+    ["conta 3\"4", "conta 3×4"],
     ["delimitado ~,www~,", "delimitado <www>"],
     ["Curitiba -- PR e ---", "Curitiba — PR e ---"],
   ];
@@ -149,7 +149,7 @@ const semTitulo = (linhas) => ["<T->", ...linhas];
   if (!sumario.partes.some((parte) => parte.tab === "pontilhado")) falha("sumário sem pontilhado", sumario.partes);
   if (!grifado(tinta).includes("um")) falha("grifo no <F->", grifado(tinta));
   achar("  * * *");
-  achar("Niède e 2x3.");
+  achar("Niède e 2×3.");
   achar(",  vírgula");
   achar("(456 12356)  abre e fecha nota de");
   achar("  (456 23456)  transcrição");
@@ -213,20 +213,20 @@ const semTitulo = (linhas) => ["<T->", ...linhas];
     // Parênteses auxiliares (a página "Dicas" dos livros) e ângulo.
     ['A=?b"a*ÿ2', "A=<b×a>/2"],
     ['5"x=15 e x"32 e `(a"d`)"c e b"`(a"d`)', "5×x=15 e x×32 e (a×d)×c e b×(a×d)"],
-    ['frase "O sertão" e "a" e 3"4', 'frase "O sertão" e "a" e 3x4'],
-    ['2"2x"3 e 47"62,3 cm e x^=3', "2×2x×3 e 47x62,3 cm e x≅3"],
+    ['frase "O sertão" e "a" e 3"4', 'frase "O sertão" e "a" e 3×4'],
+    ['2"2x"3 e 47"62,3 cm e x^=3', "2×2x×3 e 47×62,3 cm e x≅3"],
     ["o lado ^c?{a{b* mede", "o lado ^c<AB> mede"],
     ["ângulos ¬:?A B C* e", "ângulos ∠<A B C> e"],
     ["com b¬=0 e 3¬<2", "com b≠0 e 3≮2"],
     // Radical, minuto, segundo e ponto transformado.
     ["a. à@+9 e à3@8 e à#c@8", "a. √+9 e ³√8 e ³√8"],
-    ['àû5 e à5û4"à5û8 e 5"10â6', "√5 e ⁵√4×⁵√8 e 5x106"],
+    ['àû5 e à5û4"à5û8 e 5"10â6', "√5 e ⁵√4×⁵√8 e 5×106"],
     ["40} 21ü 16üü N", "40° 21′ 16″ N"],
     ["polígono AüBüCü e Müller", "polígono A′B′C′ e Müller"],
     // Lacuna de cinco traços, o sexto ponto é o ponto final; número misto; multiplicação.
     ["than ...... b. ..... walk", "than _____. b. _____ walk"],
     ["número misto 2`3/4 e -3`1/4", "número misto 2 3/4 e -3 1/4"],
-    ["1050=2`*3`*5 e `(7`*2)", "1050=2x3x5 e (7x2)"],
+    ["1050=2`*3`*5 e `(7`*2)", "1050=2×3×5 e (7×2)"],
     ['{"  versus', "x  versus"],
   ];
   for (const [fonte, esperado] of casos) {
@@ -262,7 +262,7 @@ const semTitulo = (linhas) => ["<T->", ...linhas];
 {
   const tinta = montarTinta(semTitulo(["d) 1ÿ4 (one fourth)", "", "pois 12ÿ4=3 e 165ÿx", "", "https:ÿÿbit.lyÿabc", "", "<F->", "!:::ÿ", "h:::j", "<F+>"]), opcoes);
   const textos = linhasDe(tinta).map((linha) => linha.texto.trim());
-  for (const esperada of ["d) 1/4 (one fourth)", "pois 12/4=3 e 165/x", "https://bit.ly/abc", "┌───┐"]) {
+  for (const esperada of ["d) 1/4 (one fourth)", "pois 12÷4=3 e 165/x", "https://bit.ly/abc", "┌───┐"]) {
     if (!textos.includes(esperada)) falha("fração, divisão e barra", { esperada, textos });
   }
   if (tinta.avisos.some((aviso) => aviso.tipo === "codigo" && aviso.texto.includes("ÿ"))) falha("ÿ sem tinta", tinta.avisos);
@@ -301,7 +301,9 @@ const semTitulo = (linhas) => ["<T->", ...linhas];
   if (moldura.length !== 9) falha("linhas de desenho em fonte monoespaçada", moldura.length);
   if (tinta.avisos.some((aviso) => aviso.tipo === "codigo")) falha("moldura não devia dar aviso de código", tinta.avisos);
   const documento = new TextDecoder().decode(gerarDocx(tinta));
-  if (!documento.includes('w:ascii="Consolas"')) falha("docx sem Consolas no desenho", null);
+  // Os dois quadros viram tabela do Word; Consolas e Segoe UI Symbol não entram (edital).
+  if ((documento.match(/<w:tbl>/g) || []).length !== 2) falha("quadros como tabela do Word", (documento.match(/<w:tbl>/g) || []).length);
+  if (/Consolas|Segoe/.test(documento)) falha("docx com fonte fora do edital no desenho", null);
   if (!conferirDocx(gerarDocx(tinta), tinta).ok) falha("conferência do docx com desenho", null);
   // Moldura sem fecho (sem a linha de baixo): sai como está desenhada, linha a linha.
   const aberta = montarTinta(["<T->", "<f->", "!:::ÿ", "l   _", "<f+>"], opcoes);
@@ -319,7 +321,7 @@ const semTitulo = (linhas) => ["<T->", ...linhas];
   const caixas = montarTinta(["<T->", "<f->", `!${":".repeat(26)}ÿ`, `l !${":".repeat(11)}ÿ !${":".repeat(8)}ÿ _`, "l l {política _ l {crise _ _",
     `l h${":".repeat(11)}j h${":".repeat(8)}j _`, `h${":".repeat(26)}j`, "<f+>", "", "<F->", "h::ÿ::h", "  _::_", "<F+>", "", "<F->", "l", "h:::: {fim da {sexta {parte", "<F+>"], opcoes);
   const textosCaixas = linhasDe(caixas).map((linha) => linha.texto);
-  for (const esperada of [`│ ┌${"─".repeat(11)}┐ ┌${"─".repeat(8)}┐ │`, "│ │  Política │ │  Crise │ │", `│ └${"─".repeat(11)}┘ └${"─".repeat(8)}┘ │`, "  └──┘", "└──── Fim da Sexta Parte"]) {
+  for (const esperada of [`│ ┌${"─".repeat(11)}┐ ┌${"─".repeat(8)}┐ │`, "│ │  Política │ │  Crise │ │", `│ └${"─".repeat(11)}┘ └${"─".repeat(8)}┘ │`, "  └──┘", "|", "—— Fim da Sexta Parte"]) {
     if (!textosCaixas.includes(esperada)) falha("caixa dentro de caixa", { esperada, textosCaixas });
   }
   if (linhasDe(caixas).some((linha) => linha.celas)) falha("caixa dentro de caixa não é desenho livre", textosCaixas);
@@ -419,6 +421,172 @@ if (existsSync(livro)) {
   const bytes = gerarDocx(marcada);
   if (!conferirDocx(bytes, marcada).ok) falha("tabela: conferência do docx", conferirDocx(bytes, marcada));
   igual(lerDocx(bytes)[0].filter((texto) => texto.includes("|")).length, 5, "tabela: linhas lidas do docx");
+}
+
+// Conversões que a comparação com a tinta do fornecedor (Ápis Mais História 4) mostrou.
+{
+  const casos = [
+    ["2ío -- Revogam-se. 1ía série.", "2º — Revogam-se. 1ª série."],
+    ["“1 ío -- É declarada", "“1º — É declarada"],
+    ["pronuncia rr^igoá, J¬ugoa", "pronuncia rrîgoá, Jügoa"],
+    [" ^i corresponde à letra i", "î corresponde à letra i"],
+    [" ¬ u corresponde à letra u", "ü corresponde à letra u"],
+    ["  Pages`/ResponsePage.aspx?id=1", "  Pages/ResponsePage.aspx?id=1"],
+    ["  =MlnCu{{hz$eK0ucU9Q", "  =MlnCuHZeK0ucU9Q"],
+    ["Ni?ede e voil?a", "Niède e voilà"],
+    [" h:::: Fim da Quarta Parte", "—— Fim da Quarta Parte"],
+    ["CDD-372'89", "CDD-372.89"],
+  ];
+  for (const [fonte, esperado] of casos) igual(textoDe(montarTinta(semTitulo([fonte]), opcoes)), esperado, `conversão: ${fonte}`);
+  // Os casos duvidosos vão para a conferência.
+  const avisos = (fonte) => montarTinta(semTitulo([fonte]), opcoes).avisos.map((aviso) => aviso.texto).join(" | ");
+  if (!avisos("CDD-372'89").includes("ponto entre algarismos")) falha("ponto entre algarismos na conferência", avisos("CDD-372'89"));
+  if (!avisos("“1 ío -- É").includes("ordinal separado")) falha("ordinal separado na conferência", avisos("“1 ío -- É"));
+}
+
+// Grifo com o asterisco colado: o grifo vale, e o trecho vai para a conferência.
+{
+  const colado = montarTinta(semTitulo(["  Atualmente, a *legislação*trabalhista tem regras."]), opcoes);
+  igual(grifado(colado), "legislação", "grifo fechado colado");
+  if (!colado.avisos.some((aviso) => aviso.texto.includes("colado na palavra seguinte"))) falha("grifo colado na conferência", colado.avisos);
+  const meio = montarTinta(semTitulo([" e*stábulo*: local onde animais."]), opcoes);
+  igual(grifado(meio), "stábulo", "grifo aberto no meio da palavra");
+  if (!meio.avisos.some((aviso) => aviso.texto.includes("meio da palavra"))) falha("grifo no meio da palavra na conferência", meio.avisos);
+  igual(textoDe(montarTinta(semTitulo(["Ano 2*3 e 4*5."]), opcoes)), "Ano 2*3 e 4*5.", "asterisco entre números");
+}
+
+// Quadro e tabela fechados em grade viram tabela do Word mesmo sem a marca <*** tabela>.
+{
+  // "l Antepassado_" tem 14 caracteres e 15 celas (o sinal de maiúscula), como a moldura.
+  const quadro = ["<F->", "!:::::::::::::ÿ", "l Antepassado_", "h:::::::::::::j", "<F+>"];
+  const tinta = montarTinta(semTitulo(["Texto antes.", "", ...quadro, "Texto depois."]), opcoes);
+  const inicio = linhasDe(tinta).find((linha) => linha.tabela);
+  if (!inicio) falha("quadro sem marca não virou tabela do Word", linhasDe(tinta).map((linha) => linha.texto));
+  if (!conferirDocx(gerarDocx(tinta), tinta).ok) falha("quadro: conferência do docx", conferirDocx(gerarDocx(tinta), tinta));
+}
+
+// Mais duas coleções do fornecedor (Ápis Mais Arte 3 e Educação Digital), conferidas com o livro
+// impresso.
+{
+  const casos = [
+    [" N.º 11.556 e N.o 15.247", "Nº 11.556 e Nº 15.247"],
+    ["brincando – floresta", "brincando — floresta"],
+    ["654-100=554 e 01418-002", "654–100=554 e 01418-002"],
+    ["calcular 654–120:", "calcular 654–120:"],
+    ["(*r*ed), verde (*g*reen)", "(red), verde (green)"],
+    ["[*Untitled (Four Cats) *], de", "[Untitled (Four Cats)],\nde"],
+    ["*O $*clown$* é exagerado.*", "O clown é exagerado."],
+    ["a *legislação*trabalhista", "a legislação trabalhista"],
+    // Regras tiradas da macro do fornecedor.
+    ["Puxe õ::: e :::o e õ:::o", "Puxe ← e → e ↔"],
+    ["x o= 3 e y õ= 2", "x ≥ 3 e y ≤ 2"],
+    ["36,2 cm {\"28,6 cm e A {\"B", "36,2 cm ×28,6 cm e A ×B"],
+    ["a {{onu$ disse", "a ONU disse"],
+  ];
+  for (const [fonte, esperado] of casos) igual(textoDe(montarTinta(semTitulo([fonte]), opcoes)), esperado, `fornecedor: ${fonte}`);
+  igual(grifado(montarTinta(semTitulo(["(*r*ed) e *pixel*."]), opcoes)), "r|pixel", "letra grifada no meio da palavra");
+  const aninhado = montarTinta(semTitulo(["*Como identificar", "  $*fake news$**: na dúvida."]), opcoes);
+  if (aninhado.avisos.some((aviso) => aviso.tipo === "grifo")) falha("grifo dentro de grifo", aninhado.avisos);
+  igual(textoDe(aninhado), "Como identificar\n  fake news: na dúvida.", "grifo dentro de grifo: texto");
+  // Pontilhado de dois pontos no fim da entrada do sumário vira a tabulação.
+  const curto = linhasDe(montarTinta(semTitulo([" Quando os sons viram arte :: 85"]), opcoes))[0];
+  if (!curto.partes.some((parte) => parte.tab === "pontilhado")) falha("pontilhado curto", curto.partes);
+}
+
+// Caixa de celas cheias ("====" e "é" nos lados) é quadro; a legenda de um desenho em celas usa
+// as mesmas celas; o rótulo sozinho ("a)", "Sol.") fica em tinta.
+{
+  const caixa = montarTinta(semTitulo(["Texto antes.", "", "<f->", "====================", "é a) *Fake news* é", "====================", "<f+>", "Texto depois."]), opcoes);
+  const quadro = linhasDe(caixa).filter((linha) => linha.tabela || linha.mono).map((linha) => linha.tabela ? "tabela" : linha.texto);
+  if (!quadro.length || quadro.some((texto) => /[=é]/.test(texto))) falha("caixa de celas cheias", quadro);
+  const legenda = montarTinta(semTitulo(["wr = Amarelo = (255, 196, 30).", " éé = Preto = (0, 0, 0).", "", "<f->", "a)", "", "Sol.", "", "     éé       éé", "            éééééé", "          ééwrwrwréé", "<f+>"]), opcoes);
+  const linhas = linhasDe(legenda).map((linha) => linha.texto);
+  igual(linhas[0], "⠺⠗ = Amarelo = (255, 196, 30).", "legenda em celas");
+  igual(linhas[1].trim(), "⠿⠿ = Preto = (0, 0, 0).", "legenda em celas (cela cheia)");
+  if (!linhas.includes("a)") || !linhas.includes("Sol.")) falha("rótulo do desenho em tinta", linhas);
+  if (!linhas.some((texto) => texto.includes("⠿⠿⠺⠗⠺⠗"))) falha("desenho em celas", linhas);
+}
+
+// Pedidos dos editores (10/12/2026).
+{
+  const docx = (tinta) => new TextDecoder().decode(gerarDocx(tinta));
+  // Desenho livre: as celas na Braille Brasil (o caractere do BF que a fonte desenha), o rótulo
+  // na Verdana Braille; nada de Segoe UI Symbol nem de Consolas.
+  const livre = montarTinta(["<T->", "<F->", "   ý", "  A ^ ~", "<F+>"], opcoes);
+  const documento = docx(livre);
+  if (!documento.includes('w:ascii="Braille Brasil thing"') || !documento.includes('w:ascii="Verdana Braille"')) falha("fontes do desenho em celas", null);
+  if (/Consolas|Segoe/.test(documento)) falha("fonte fora do edital no desenho em celas", null);
+  if (!conferirDocx(gerarDocx(livre), livre).ok) falha("conferência do docx com desenho em celas", conferirDocx(gerarDocx(livre), livre));
+  // A legenda "wr = Amarelo" perto de um desenho em celas: o código vai na Braille Brasil.
+  const legenda = montarTinta(["<T->", "wr = Amarelo.", "<F->", "  ý ýý", " wrwr ^", "<F+>"], opcoes);
+  const comLegenda = linhasDe(legenda).find((linha) => linha.texto.includes("Amarelo"));
+  if (!comLegenda || comLegenda.textoNoArquivo !== "wr = Amarelo.") falha("legenda em celas no .docx", comLegenda);
+  if (!conferirDocx(gerarDocx(legenda), legenda).ok) falha("conferência do docx com legenda", conferirDocx(gerarDocx(legenda), legenda));
+
+  // Toda moldura vira tabela do Word, e o que não seguiu o desenho vai para a conferência.
+  const tabelas = (tinta) => linhasDe(tinta).filter((linha) => linha.tabela);
+  const conferir = (tinta) => tinta.avisos.filter((aviso) => aviso.tipo === "tabela").map((aviso) => aviso.texto).join(" / ");
+  // Lado do quadro fora do lugar (o sinal de maiúscula empurrou o "_").
+  const torto = montarTinta(["<T->", "Texto.", "<F->", "!::::::::::ÿ", "lAntepassado _", "h::::::::::j", "<F+>", "Mais."], opcoes);
+  igual(tabelas(torto).map((linha) => JSON.stringify(linha.tabela.linhas.map((l) => l.celulas))).join(), '[[["","Antepassado",""]]]', "quadro torto vira tabela");
+  if (!/lado do quadro/.test(conferir(torto))) falha("quadro torto na conferência", conferir(torto));
+  // Tabela aberta (sem a moldura de fora).
+  const aberta = montarTinta(["<T->", "Texto.", "<F->", "=".repeat(28), " Atividades l Sentimentos", `${":".repeat(13)}r${":".repeat(14)}`, "             l ", "g".repeat(28), "<F+>", "Mais."], opcoes);
+  const [daAberta] = tabelas(aberta);
+  if (!daAberta || daAberta.tabela.linhas[0].celulas.map((celula) => celula.filter(Boolean).join(" ")).join("|") !== "Atividades|Sentimentos") falha("tabela aberta vira tabela", daAberta?.tabela);
+  if (!/moldura de fora/.test(conferir(aberta))) falha("tabela aberta na conferência", conferir(aberta));
+  // Tabela que passa de uma página para a outra: uma tabela em cada página.
+  const longa = ["<T->", "<F->", "!:::::::::ÿ"];
+  for (let i = 1; i <= 30; i += 1) longa.push(`l linha ${String(i).padStart(2, "0")} _`);
+  longa.push("h:::::::::j", "<F+>", "Fim.");
+  const partida = montarTinta(longa, opcoes);
+  if (tabelas(partida).length !== 2) falha("tabela partida: uma por página", tabelas(partida).length);
+  if (!/passa de uma página/.test(conferir(partida))) falha("tabela partida na conferência", conferir(partida));
+  const documentoPartido = docx(partida);
+  // A segunda tabela abre a página: a quebra vai na primeira linha dela.
+  if (!/<w:tbl>(?:(?!<\/w:tbl>).)*<w:pageBreakBefore\/>/s.test(documentoPartido.slice(documentoPartido.indexOf("</w:tbl>")))) falha("tabela que abre a página sem a quebra", null);
+  if (!conferirDocx(gerarDocx(partida), partida).ok) falha("conferência do docx com tabela partida", conferirDocx(gerarDocx(partida), partida));
+  // Tabela no fim do arquivo: o parágrafo mínimo depois dela, e a conferência continua batendo.
+  const noFim = montarTinta(["<T->", "Texto.", "<F->", "!:::::ÿ", "l Fim _", "h:::::j", "<F+>"], opcoes);
+  if (tabelas(noFim).length !== 1 || !conferirDocx(gerarDocx(noFim), noFim).ok) falha("tabela no fim do arquivo", conferirDocx(gerarDocx(noFim), noFim));
+
+  // Símbolo fora da Verdana: no Arial se ele tiver (setas, ♀), na Segoe só o que nenhuma tem (★).
+  const simbolos = docx(montarTinta(["<T->", "→ ‰ ′ ♀ ★"], opcoes));
+  const fonteDe = (caractere) => simbolos.split("<w:r>").find((run) => (run.match(/<w:t[^>]*>([^<]*)</)?.[1] || "").includes(caractere))?.match(/w:ascii="([^"]*)"/)?.[1] || "Verdana";
+  igual(["→", "‰", "′", "♀", "★"].map(fonteDe).join(" "), "Arial Verdana Verdana Arial Segoe UI Symbol", "fonte dos símbolos");
+
+  // Conta armada: cada algarismo na sua cela (Verdana Braille), o traço em pontos (Braille Brasil).
+  const conta = montarTinta(["<T->", "Conta:", "<F->", "   #abc", "  \"#de", "  :::::", "   #fgh", "<F+>"], opcoes);
+  igual(linhasDe(conta).filter((linha) => linha.pedacos).map((linha) => linha.textoNoArquivo).join("|"), "    123|  × 45|  33333|    678", "conta armada alinhada");
+  if (!conferirDocx(gerarDocx(conta), conta).ok) falha("conferência do docx com conta armada", null);
+
+  // Fechamento da parte: dentro e fora do <F->, "|" e "——".
+  for (const [rotulo, linhas] of [["fora", ["<T->", "Texto.", " l", " l", " h:::: Fim da Quinta Parte"]], ["dentro", ["<T->", "Texto.", "<F->", "l", "l", "h::::::: Fim da Quarta Parte", "<F+>"]]]) {
+    const textos = linhasDe(montarTinta(linhas, opcoes)).map((linha) => linha.texto.trim()).filter(Boolean);
+    igual(textos.slice(1).join("|"), `||||——${linhas.at(-1) === "<F+>" ? " Fim da Quarta Parte" : " Fim da Quinta Parte"}`, `fechamento ${rotulo} do <F->`);
+  }
+
+  // Divisão na conta sai ÷ (a fração continua /); vezes e versus saem ×, com ou sem espaço.
+  for (const [braille, tinta] of [
+    ["a) 40 ÿ 4 = 10", "a) 40 ÷ 4 = 10"], ["#ab ÿ #d = #c", "12 ÷ 4 = 3"], ["1ÿ4 + 1ÿ4 = 1ÿ2", "1/4 + 1/4 = 1/2"], ["3ÿ4 = 6ÿ8", "3/4 = 6/8"],
+    ["(30 cm \"18 cm)", "(30 cm ×18 cm)"], ["6 \" 7 = 42", "6 × 7 = 42"], ["Ele disse \"18 de março\".", "Ele disse \"18 de março\"."],
+    ["Brasil {\"Argentina", "Brasil ×Argentina"],
+    ["(30 cm \"18 cm) e Brasil {\"Argentina.", "(30 cm ×18 cm) e Brasil ×Argentina."],
+  ]) igual(linhasDe(montarTinta(["<T->", braille], opcoes)).map((linha) => linha.texto).join(" "), tinta, `sinal: ${braille}`);
+}
+
+// Comeback (inglês, 10/12/2026): grifo no meio da palavra, sinal mostrado em celas, acento
+// estrangeiro, transcrição fonética.
+{
+  const tinta = montarTinta(["<T->", " honest: *dis*honest", " fear*ful*: fear*less*", " algum *site de *penpals* ou",
+    " Caixa-alta: ê#f#fã éýý", " Abre aspas simples: (6236) éý\"", " Ma tr?es-ch?ere `(**`) Soeur.", " married ¬í'mer'id¬í",
+    " to you: –At six. It‘s ok.", " ?b\"a*ÿ2"], opcoes);
+  igual(linhasDe(tinta).filter((linha) => linha.tipo === "texto").map((linha) => linha.texto.trim()).join(" | "),
+    "honest: dishonest | fearful: fearless | algum site de penpals ou | Caixa-alta: (66) éýý | Abre aspas simples: (6236) éý\" | Ma très-chère (**) Soeur. | married /'mer'id/ | to you: —At six. It’s ok. | <b×a>/2",
+    "Comeback: texto");
+  igual(grifado(tinta), "dis|ful|less|site de penpals", "Comeback: grifo no meio da palavra e de várias palavras");
+  igual(tinta.avisos.map((aviso) => aviso.texto.split(":")[0]).join(" | "),
+    "grifo de várias palavras com “*” também antes da última palavra | transcrição fonética (¬í…¬í)", "Comeback: conferência");
 }
 
 console.log("ok");

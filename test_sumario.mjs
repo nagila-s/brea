@@ -84,4 +84,16 @@ if (duas.length !== 1 || duas[0].primeira !== 1 || duas[0].titulo !== "Unidade 1
   if (solto.ligadas.length || solto.soltas.length !== 1) falha("solta", solto);
 }
 
+// Sumário feito do zero: as páginas vêm zeradas (000). Cada entrada fica com o título na ordem
+// do livro, e o número é preenchido.
+{
+  const zerado = livro.map((linha) => linha.replace(/\d+$/, (numero) => (/:{3,} \d+$/.test(linha) ? "000" : numero)));
+  if (!zerado.includes(" Primeiro capítulo :::::::::::: 000")) falha("zerado: montagem", zerado);
+  const ligado0 = ligarSumario([zerado], paginar);
+  if (ligado0.ligadas.length !== 2 || ligado0.soltas.length) falha("zerado: ligação", ligado0);
+  const preenchido = acertarSumario(ligado0.textos, paginar).textos[0];
+  // O 000 tem três algarismos: com um só, o pontilhado ganha dois pontos e a linha fica do mesmo tamanho.
+  if (!preenchido.includes(" Primeiro capítulo :::::::::::::: 1") || !preenchido.includes(" Segundo capítulo ::::::::::::::: 3")) falha("zerado: números", preenchido);
+}
+
 console.log("sumário: ok");

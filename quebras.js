@@ -14,7 +14,7 @@
 // Funções puras sobre as linhas do texto: não tocam no DOM.
 
 import { classificar, preparar } from "./comandos.js?edicao=30";
-import { formatar, quebrasRuins } from "./pagina.js?edicao=43";
+import { formatar, quebrasRuins } from "./pagina.js?edicao=46";
 
 const MOTIVOS = { A9: "letra sozinha", A8: "fim de página" };
 const MARCA = /^<\*\*\* quebra forçada(?::\s*([^*]*?))?\s*\*\*\*>\s*$/;
